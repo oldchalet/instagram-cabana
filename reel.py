@@ -162,38 +162,40 @@ def alege_pozele_ai(candidati, mici):
     return candidati[:MAX_POZE]
 
 
-def texte_ecran(cadru0: Path, note_text: str, stil: str):
-    """Texte scurte pentru ecran. Pentru TikTok, primul text e un hook."""
+def texte_pe_poze(mici, note_text: str, stil: str):
+    """Câte un text pentru fiecare poză, care descrie ce se vede în ea (pat, living, terasă etc.).
+    Întoarce o listă de aceeași lungime cu pozele; „” înseamnă fără text pe cardul respectiv."""
+    n = len(mici)
     if stil == "tiktok":
         cerinta = (
-            "Scrie 3 texte scurte pentru un clip TikTok de cabană. Primul este un HOOK: o întrebare "
-            "sau o provocare de 3–5 cuvinte, care oprește derularea. Al doilea arată un beneficiu concret. "
-            "Al treilea este un îndemn scurt. Fiecare text: maximum 5 cuvinte, în română cu diacritice, "
-            "fără ghilimele, fără emoji, fără punct final."
+            "Pentru FIECARE poză, scrie un text scurt (2 până la 5 cuvinte) care descrie ce se vede în ea. "
+            "Prima poză primește un HOOK: o întrebare sau o provocare. "
         )
     else:
         cerinta = (
-            "Scrie 3 texte scurte pentru ecranul unui Reel de cabană, în această ordine: "
-            "1) un contrast sau o stare (ex. despre oraș sau liniște), 2) un beneficiu (ce găsești acolo), "
-            "3) un îndemn clar la rezervare. Fiecare text: 3 până la 7 cuvinte, în română cu diacritice, "
-            "ton cald, fără ghilimele, fără emoji, fără punct final, fără numere de telefon."
+            "Pentru FIECARE poză, scrie un text scurt (3 până la 6 cuvinte, în română cu diacritice) "
+            "care descrie ce se vede în ea, de exemplu patul, livingul, terasa sau priveliștea. "
         )
-    text = (
-        "Pe baza pozei și a notelor de mai jos.\n"
-        f"Note: {note_text or '(niciuna)'}\n\n"
-        f"{cerinta}\n"
-        'Răspunde DOAR cu JSON: {"texte": ["text1", "text2", "text3"]}'
+    cerinta += (
+        "Textul trebuie să corespundă exact cu ce arată poza, nu cu alte detalii. "
+        "Fără ghilimele, fără emoji, fără punct final."
     )
-    date = json_din_text(ai([imagine_b64(cadru0), {"type": "text", "text": text}]))
+    content = []
+    for i, m in enumerate(mici, 1):
+        content.append({"type": "text", "text": f"Poza {i}:"})
+        content.append(imagine_b64(m))
+    content.append({"type": "text", "text": (
+        cerinta + "\nNote (dacă există): " + (note_text or "(niciuna)") + "\n"
+        + f'Răspunde DOAR cu JSON: {{"texte": [{n} texte, în ordinea pozelor]}}'
+    )})
+    date = json_din_text(ai(content))
     try:
-        curate = []
-        for t in date["texte"]:
-            t = str(t).strip().strip('"„”“').strip()
-            if t and len(t.split()) <= 7 and "\n" not in t:
-                curate.append(t)
-        return curate[:STILURI[stil]["texte"]]
+        lista = [str(t).strip().strip('"„”“').strip() for t in date["texte"]]
     except (TypeError, KeyError):
-        return []
+        log("! AI-ul nu a returnat texte pe poze. Clipul rămâne fără text.")
+        return [""] * n
+    lista = (lista + [""] * n)[:n]
+    return [t if t and "\n" not in t and len(t.split()) <= 7 else "" for t in lista]
 
 
 def descriere_reel(note_text: str, texte: list, stil: str):
@@ -420,22 +422,22 @@ def publica_reel(url_video, descriere):
 
 
 # ---------------------------------------------------------------- program
-def produ_varianta(stil, cadre, note, stamp):
-    """Creează un clip și descrierea lui pentru un stil (instagram sau tiktok)."""
+def produ_varianta(stil, cadre, mici, note, stamp):
+    """Creează un clip și descrierea lui pentru un stil (instagram sau tiktok).
+    Fiecare poză are textul ei, care apare doar pe cardul acelei poze."""
     par = STILURI[stil]
-    texte = texte_ecran(cadre[0], " ".join(note), stil)
-    descriere = descriere_reel(" ".join(note), texte, stil)
+    texte = texte_pe_poze(mici, " ".join(note), stil)
+    cu_text = [t for t in texte if t]
+    descriere = descriere_reel(" ".join(note), cu_text, stil)
+    marime = marime_comuna(cu_text) if cu_text else 60
     imagini_text = []
-    if texte:
-        marime = marime_comuna(texte)
-        for k, t in enumerate(texte):
-            imagini_text.append(deseneaza_text(t, marime, LUCRU / f"{stil}_text_{k}.png"))
+    for k, t in enumerate(texte):
+        imagini_text.append(deseneaza_text(t, marime, LUCRU / f"{stil}_text_{k}.png"))
     video = construieste_video(cadre, alege_muzica(), imagini_text,
                                par["secunde_cadru"], par["secunde_text"],
                                LUCRU / f"{stamp}_{par['sufix']}.mp4")
     log(f"\n----- {par['eticheta']} -----\n{descriere}\n")
-    if texte:
-        log("Texte pe ecran: " + " | ".join(texte))
+    log("Texte pe poze: " + " | ".join(f"{i + 1}: {t or '-'}" for i, t in enumerate(texte)))
     log(f"Clip creat: {video.name}")
     return video, descriere
 
@@ -473,11 +475,19 @@ def main():
     note = [x for x in (p.nota_pentru(f, fisiere, drive) for f in alese) if x]
     stamp = datetime.datetime.now().strftime("%Y-%m-%d_%H%M")
 
+    mici_alese = []
+    for i, c in enumerate(cadre):
+        m = LUCRU / f"ales_{i}.jpg"
+        im = Image.open(c)
+        im.thumbnail((512, 512))
+        im.save(m, "JPEG", quality=80)
+        mici_alese.append(m)
+
     variante = []
-    video, descriere = produ_varianta("instagram", cadre, note, stamp)
+    video, descriere = produ_varianta("instagram", cadre, mici_alese, note, stamp)
     variante.append(("instagram", video, descriere))
     if stil_tiktok_activ():
-        video_tt, descriere_tt = produ_varianta("tiktok", cadre, note, stamp)
+        video_tt, descriere_tt = produ_varianta("tiktok", cadre, mici_alese, note, stamp)
         variante.append(("tiktok", video_tt, descriere_tt))
 
     if p.DOAR_TEST:
