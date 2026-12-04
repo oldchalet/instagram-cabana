@@ -37,7 +37,7 @@ FPS = 30
 W, H = 1080, 1920
 FACTOR_ZOOM = 3
 ZOOM_PAS, ZOOM_MAX = 0.0005, 1.08
-CULOARE_TEXT = (245, 200, 90, 255)
+CULOARE_TEXT = (255, 255, 255, 255)   # alb, cu umbră discretă pentru lizibilitate
 FONTURI = [
     "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf",
     "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf",
@@ -337,10 +337,16 @@ def construieste_video(cadre, muzica, texte, secunde_cadru, secunde_text, iesire
 
     ultimul = "base"
     K = len(texte)
+    L = durata / K  # fiecare text are „cardul” lui, cu o pauză scurtă între ele
     for k in range(K):
-        start = round(k * durata / K + 0.3, 2)
-        end = round(min(start + secunde_text, durata - 0.2), 2)
-        filtre.append(f"[{ultimul}][{n + k}:v]overlay=0:0:enable='between(t,{start},{end})'[o{k}]")
+        start = round(k * L + 0.15, 2)
+        end = round((k + 1) * L - 0.15, 2)
+        filtre.append(
+            f"[{n + k}:v]format=rgba,"
+            f"fade=t=in:st={start}:d=0.25:alpha=1,"
+            f"fade=t=out:st={end - 0.25:.2f}:d=0.25:alpha=1[t{k}]"
+        )
+        filtre.append(f"[{ultimul}][t{k}]overlay=0:0[o{k}]")
         ultimul = f"o{k}"
 
     harti = ["-map", f"[{ultimul}]"]
