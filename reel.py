@@ -1,14 +1,15 @@
 """
 Reel automat din poze puse în folderul „Reels” din Google Drive.
 
-Tipar aplicat (din analiza Reels-urilor de cabane):
-  - 4-6 cadre a câte 2,5 secunde, tăieturi sec (fără fade), ritm regulat
-  - imagini cu zoom lent fără tremur, lumină caldă
-  - 3 texte scurte, 5-7 cuvinte, la centru, litere aurii cu umbră, fără bandă
-  - muzică din folderul muzica/, dacă există
+Variante:
+  - Instagram (implicit): cadre de 2,5 s, tăieturi sec, 3 texte, descriere de vânzare.
+  - TikTok (opțional, "stil_tiktok": true în setari.json): cadre de 1,8 s, hook în primele secunde,
+    texte mai scurte, descriere de 1-2 propoziții și 3-5 hashtag-uri.
 
-Mod: setari.json -> "mod_reel": "auto" (publică) sau "manual" (salvează în gata_de_postat).
-Rulează separat de postarea zilnică (vezi reel.yml). Folosește funcțiile din publica.py.
+Mod (setari.json, "mod_reel"):
+  - "telegram": trimite clipurile, descrierile și hashtag-urile pe Telegram
+  - "manual":   salvează clipul și descrierea în folderul gata_de_postat din repository
+  - "auto":     publică pe Instagram
 """
 
 import base64
@@ -32,17 +33,46 @@ MUZICA = ROOT / "muzica"
 GATA = ROOT / "gata_de_postat"
 FOLDER_REELS = "Reels"
 MIN_POZE, MAX_POZE, MAX_CANDIDATI = 3, 6, 8
-SECUNDE_PE_CADRU = 2.5       # tipar: cadre de 2-2,5 s
 FPS = 30
 W, H = 1080, 1920
-FACTOR_ZOOM = 3              # imaginea se mărește de 3 ori înainte de zoom -> fără tremur
+FACTOR_ZOOM = 3
 ZOOM_PAS, ZOOM_MAX = 0.0005, 1.08
-TEXTE_PE_CLIP = 3            # tipar: 3 carduri de text
-SECUNDE_PE_TEXT = 3.3        # tipar: ~3-3,5 s per card
-CULOARE_TEXT = (245, 200, 90, 255)   # auriu, tipar: galben-auriu
+CULOARE_TEXT = (245, 200, 90, 255)
 FONTURI = [
     "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf",
     "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf",
+]
+MODEL_REZERVA = "claude-haiku-5-5"
+
+# parametrii pe variantă
+STILURI = {
+    "instagram": {
+        "eticheta": "INSTAGRAM Reel",
+        "secunde_cadru": 2.5,
+        "secunde_text": 3.3,
+        "texte": 3,
+        "hashtaguri_total": 10,
+        "sufix": "reel",
+    },
+    "tiktok": {
+        "eticheta": "TIKTOK",
+        "secunde_cadru": 1.8,
+        "secunde_text": 2.5,
+        "texte": 3,
+        "hashtaguri_total": 5,
+        "sufix": "tiktok",
+    },
+}
+
+UNGHIURI = [
+    "liniște și deconectare de la oraș",
+    "un weekend romantic în doi",
+    "vacanță cu familia și copiii",
+    "escapadă cu prietenii",
+    "weekend de iarnă, cu căldură și șemineu",
+    "relaxare totală, cu saună, terasă și natură",
+    "sejur de lucru sau de recuperare, departe de agitație",
+    "aventură și explorare în zonă",
 ]
 
 
@@ -50,11 +80,11 @@ def log(mesaj):
     print(mesaj, flush=True)
 
 
+def stil_tiktok_activ():
+    return bool(p.SETARI.get("stil_tiktok", False))
+
+
 # ---------------------------------------------------------------- AI
-MODEL_REZERVA = "claude-haiku-5-5"
-MAX_HASHTAG = 10          # total per postare: 5-10, inclusiv cele fixe din setari.json
-
-
 def ai(content, max_tokens=4000):
     """Trimite un mesaj către Claude. Întoarce textul sau None. Loghează erorile."""
     cheie = os.environ.get("ANTHROPIC_API_KEY")
@@ -81,8 +111,7 @@ def ai(content, max_tokens=4000):
             text = "".join(b.get("text", "") for b in r.json().get("content", [])).strip()
             if text:
                 return text
-            motiv = r.json().get("stop_reason")
-            log(f"! AI ({model}) a răspuns gol (stop_reason={motiv}).")
+            log(f"! AI ({model}) a răspuns gol (stop_reason={r.json().get('stop_reason')}).")
             continue
         log(f"! Eroare AI ({model}, {r.status_code}): {r.text[:300]}")
     return None
@@ -133,23 +162,45 @@ def alege_pozele_ai(candidati, mici):
     return candidati[:MAX_POZE]
 
 
-UNGHIURI = [
-    "liniște și deconectare de la oraș",
-    "un weekend romantic în doi",
-    "vacanță cu familia și copiii",
-    "escapadă cu prietenii",
-    "weekend de iarnă, cu căldură și șemineu",
-    "relaxare totală, cu saună, terasă și natură",
-    "sejur de lucru sau de recuperare, departe de agitație",
-    "aventură și explorare în zonă",
-]
+def texte_ecran(cadru0: Path, note_text: str, stil: str):
+    """Texte scurte pentru ecran. Pentru TikTok, primul text e un hook."""
+    if stil == "tiktok":
+        cerinta = (
+            "Scrie 3 texte scurte pentru un clip TikTok de cabană. Primul este un HOOK: o întrebare "
+            "sau o provocare de 3–5 cuvinte, care oprește derularea. Al doilea arată un beneficiu concret. "
+            "Al treilea este un îndemn scurt. Fiecare text: maximum 5 cuvinte, în română cu diacritice, "
+            "fără ghilimele, fără emoji, fără punct final."
+        )
+    else:
+        cerinta = (
+            "Scrie 3 texte scurte pentru ecranul unui Reel de cabană, în această ordine: "
+            "1) un contrast sau o stare (ex. despre oraș sau liniște), 2) un beneficiu (ce găsești acolo), "
+            "3) un îndemn clar la rezervare. Fiecare text: 3 până la 7 cuvinte, în română cu diacritice, "
+            "ton cald, fără ghilimele, fără emoji, fără punct final, fără numere de telefon."
+        )
+    text = (
+        "Pe baza pozei și a notelor de mai jos.\n"
+        f"Note: {note_text or '(niciuna)'}\n\n"
+        f"{cerinta}\n"
+        'Răspunde DOAR cu JSON: {"texte": ["text1", "text2", "text3"]}'
+    )
+    date = json_din_text(ai([imagine_b64(cadru0), {"type": "text", "text": text}]))
+    try:
+        curate = []
+        for t in date["texte"]:
+            t = str(t).strip().strip('"„”“').strip()
+            if t and len(t.split()) <= 7 and "\n" not in t:
+                curate.append(t)
+        return curate[:STILURI[stil]["texte"]]
+    except (TypeError, KeyError):
+        return []
 
 
-def descriere_reel(note_text: str, texte: list):
-    """Descriere de vânzare, diferită pentru fiecare Reel: bazată pe detaliile cabanei
-    și pe textele de pe ecran. Încearcă JSON, apoi text simplu, abia apoi descrierea de rezervă."""
+def descriere_reel(note_text: str, texte: list, stil: str):
+    """Descriere de vânzare, diferită pentru fiecare clip, bazată pe detaliile cabanei
+    și pe textele de pe ecran. Nu primește imaginea. Pentru TikTok e mai scurtă."""
     context = (
-        "Scrii descrierea unei postări de Instagram (Reel) pentru o cabană de închiriat. "
+        "Scrii descrierea unei postări (Reel sau TikTok) pentru o cabană de închiriat. "
         "Scopul este să convingi oamenii să facă o rezervare.\n\n"
         f"DETALII DESPRE CABANĂ (folosește doar acestea, nu inventa):\n{p.SETARI.get('despre_cabana', '')}\n"
         f"Locație: {p.SETARI.get('locatie', '')}\n"
@@ -157,63 +208,51 @@ def descriere_reel(note_text: str, texte: list):
         f"TEXTELE DE PE ECRANUL ACESTUI CLIP: {' | '.join(texte) if texte else '(niciunul)'}\n"
         f"Notă de la proprietar (dacă există): {note_text or '(niciuna)'}\n\n"
     )
-    reguli = (
-        "PAȘI:\n"
-        "1. Alege un unghi dintre cele de mai jos, cel care se potrivește cel mai bine cu textele "
-        "de pe ecran. Unghiuri: " + "; ".join(UNGHIURI) + ".\n"
-        "2. Alege 2–3 detalii concrete din descrierea cabanei, potrivite cu unghiul. Nu le enumera pe toate.\n"
-        "3. Scrie 2–3 propoziții, ton serios, cald și încrezător, fără exagerări și fără superlative goale. "
-        "Începe direct cu ideea, nu cu „Un weekend…” sau „Bine ai venit…”.\n"
-        "4. Nu descrie un detaliu vizual din clip (acoperiș, horn, o cameră, un obiect). "
-        "Vorbește despre experiență și despre ce primește oaspetele.\n"
-        "5. Maximum 2 emoji. Încheie cu un îndemn clar la rezervare și cu contactul"
-        + (" sau cu „Link în bio”." if not p.SETARI.get("link_rezervare", "").strip() else ". Scrie „Link în bio”.") + "\n"
+    limita = max(1, STILURI[stil]["hashtaguri_total"] - len(p.SETARI.get("hashtaguri_fixe", [])))
+    hashtaguri_cerinta = (
+        f"HASHTAG-URI: {limita} în total, fără #, fără spații, fără duplicate. "
+        "Amestecă câteva locale (Iași, Moldova, România) cu câteva de nișă (cabană A-frame, escapadă, weekend în natură). "
+        "Nu pune hashtag-uri nerelevante.\n"
     )
+    if stil == "tiktok":
+        reguli = (
+            "PAȘI:\n"
+            "1. Alege un unghi care se potrivește cu textele de pe ecran: " + "; ".join(UNGHIURI) + ".\n"
+            "2. Scrie 1–2 propoziții scurte, direct, cu o întrebare sau o provocare la început sau la final. "
+            "Fără „Un weekend…” sau „Bine ai venit…”.\n"
+            "3. Alege 1–2 detalii concrete din descrierea cabanei.\n"
+            "4. Maximum 1 emoji. Încheie cu un îndemn scurt și cu „Link în bio”.\n"
+        )
+    else:
+        reguli = (
+            "PAȘI:\n"
+            "1. Alege un unghi dintre cele de mai jos, cel care se potrivește cel mai bine cu textele "
+            "de pe ecran. Unghiuri: " + "; ".join(UNGHIURI) + ".\n"
+            "2. Alege 2–3 detalii concrete din descrierea cabanei, potrivite cu unghiul. Nu le enumera pe toate.\n"
+            "3. Scrie 2–3 propoziții, ton serios, cald și încrezător, fără exagerări și fără superlative goale. "
+            "Începe direct cu ideea, nu cu „Un weekend…” sau „Bine ai venit…”.\n"
+            "4. Nu descrie un detaliu vizual din clip (acoperiș, horn, o cameră, un obiect). "
+            "Vorbește despre experiență și despre ce primește oaspetele.\n"
+            "5. Maximum 2 emoji. Încheie cu un îndemn clar la rezervare și cu contactul"
+            + (" sau cu „Link în bio”." if not p.SETARI.get("link_rezervare", "").strip() else ". Scrie „Link în bio”.") + "\n"
+        )
 
     # 1. JSON
-    date = json_din_text(ai([{"type": "text", "text": context + reguli +
-        f'HASHTAG-URI: {max(1, MAX_HASHTAG - len(p.SETARI.get("hashtaguri_fixe", [])))} în total, fără #, fără spații, fără duplicate. '
-        'Amestecă: câteva locale (Iași, Moldova, România) și câteva de nișă (cabană A-frame, escapadă, weekend în natură). '
-        'Nu pune hashtag-uri nerelevante.\n'
-        f'Răspunde DOAR cu JSON: {{"text": "descrierea", "hashtaguri": ["{max(1, MAX_HASHTAG - len(p.SETARI.get("hashtaguri_fixe", [])))} hashtag-uri, fără #"]}}'}],
-        max_tokens=4000))
+    date = json_din_text(ai([{"type": "text", "text": context + reguli + hashtaguri_cerinta +
+        f'Răspunde DOAR cu JSON: {{"text": "descrierea", "hashtaguri": ["{limita} hashtag-uri, fără #"]}}'}]))
     if date and date.get("text"):
-        limita = max(0, MAX_HASHTAG - len(p.SETARI.get("hashtaguri_fixe", [])))
         return p.construieste_descriere(date["text"], list(date.get("hashtaguri", []))[:limita])
 
-    # 2. text simplu, fără JSON
+    # 2. text simplu
     log("! Răspunsul în JSON nu s-a putut citi, cer textul simplu.")
     simplu = ai([{"type": "text", "text": context + reguli +
-        "Răspunde doar cu textul descrierii, fără JSON și fără hashtag-uri."}], max_tokens=4000)
+        "Răspunde doar cu textul descrierii, fără JSON și fără hashtag-uri."}])
     if simplu:
         return p.construieste_descriere(simplu.strip().strip('"„”“'), [])
 
     # 3. ultima variantă
     log("! AI-ul nu a răspuns. Folosesc descrierea implicită.")
     return p.descriere_implicita()
-
-
-def texte_ecran(cadru0: Path, descriere: str):
-    """Trei texte scurte, în tiparul contrast → beneficiu → îndemn. Poate fi lista goală."""
-    text = (
-        "Pe baza pozei și a descrierii, scrie 3 texte scurte pentru ecranul unui Reel de cabană, "
-        "în această ordine: 1) un contrast sau o stare (ex. despre oraș sau liniște), "
-        "2) un beneficiu (ce găsești acolo), 3) un îndemn clar la rezervare. "
-        "Fiecare text: 3 până la 7 cuvinte, în română cu diacritice, ton cald, fără ghilimele, "
-        "fără emoji, fără punct final, fără numere de telefon. "
-        'Răspunde DOAR cu JSON: {"texte": ["text1", "text2", "text3"]}\n\n'
-        f"Descriere: {descriere[:600]}"
-    )
-    date = json_din_text(ai([imagine_b64(cadru0), {"type": "text", "text": text}], max_tokens=4000))
-    try:
-        curate = []
-        for t in date["texte"]:
-            t = str(t).strip().strip('"„”“').strip()
-            if t and len(t.split()) <= 7 and "\n" not in t:
-                curate.append(t)
-        return curate[:TEXTE_PE_CLIP]
-    except (TypeError, KeyError):
-        return []
 
 
 # ---------------------------------------------------------------- imagini
@@ -225,7 +264,6 @@ def alege_muzica():
 
 
 def cadru(sursa: Path, dest: Path) -> Path:
-    """Taie la 9:16, corectează lumina și culoarea ușor (ton cald), apoi salvează."""
     img = ImageOps.exif_transpose(Image.open(sursa)).convert("RGB")
     img = ImageOps.fit(img, (W, H), Image.LANCZOS)
     img = ImageOps.autocontrast(img, cutoff=1)
@@ -248,7 +286,6 @@ def font(marime):
 
 
 def marime_comuna(texte):
-    """Cea mai mare mărime la care TOATE textele încap în ~74% din lățime (aceeași pentru toate)."""
     marime = 72
     while marime > 30:
         f = font(marime)
@@ -263,33 +300,32 @@ def marime_comuna(texte):
 
 
 def deseneaza_text(text: str, marime: int, dest: Path) -> Path:
-    """Text auriu cu umbră, la centru, fără bandă de fundal."""
     f = font(marime)
     l, t, r_, b_ = ImageDraw.Draw(Image.new("RGB", (1, 1))).textbbox((0, 0), text, font=f)
     strat = Image.new("RGBA", (W, H), (0, 0, 0, 0))
     d = ImageDraw.Draw(strat)
     x = (W - (r_ - l)) / 2
     y = H * 0.50 - (b_ - t) / 2 - t
-    d.text((x + 3, y + 3), text, font=f, fill=(0, 0, 0, 170))   # umbră discretă
+    d.text((x + 3, y + 3), text, font=f, fill=(0, 0, 0, 170))
     d.text((x, y), text, font=f, fill=CULOARE_TEXT)
     strat.save(dest, "PNG")
     return dest
 
 
 # ---------------------------------------------------------------- video
-def construieste_video(cadre, muzica, texte, iesire: Path) -> Path:
+def construieste_video(cadre, muzica, texte, secunde_cadru, secunde_text, iesire: Path) -> Path:
     n = len(cadre)
-    durata = round(n * SECUNDE_PE_CADRU, 2)
-    cadri = int(SECUNDE_PE_CADRU * FPS)
+    durata = round(n * secunde_cadru, 2)
+    cadri = int(secunde_cadru * FPS)
 
     cmd = ["ffmpeg", "-y", "-hide_banner", "-loglevel", "error"]
     for c in cadre:
-        cmd += ["-framerate", str(FPS), "-loop", "1", "-t", str(SECUNDE_PE_CADRU), "-i", str(c)]
+        cmd += ["-framerate", str(FPS), "-loop", "1", "-t", str(secunde_cadru), "-i", str(c)]
     for t in texte:
         cmd += ["-framerate", str(FPS), "-loop", "1", "-t", str(durata), "-i", str(t)]
 
     filtre = []
-    for i in range(n):  # zoom lent pe imagine mărită, fără tremur
+    for i in range(n):
         filtre.append(
             f"[{i}:v]trim=end_frame=1,setpts=PTS-STARTPTS,"
             f"scale={W * FACTOR_ZOOM}:{H * FACTOR_ZOOM},setsar=1,"
@@ -297,17 +333,14 @@ def construieste_video(cadre, muzica, texte, iesire: Path) -> Path:
             f":x='iw/2-(iw/zoom/2)':y='ih/2-(ih/zoom/2)'"
             f":s={W}x{H}:fps={FPS},format=yuv420p[v{i}]"
         )
-    # tăieturi sec, fără fade
     filtre.append("".join(f"[v{i}]" for i in range(n)) + f"concat=n={n}:v=1:a=0[base]")
 
     ultimul = "base"
     K = len(texte)
-    for k in range(K):  # fiecare text apare pe ecran într-o fereastră de timp
+    for k in range(K):
         start = round(k * durata / K + 0.3, 2)
-        end = round(min(start + SECUNDE_PE_TEXT, durata - 0.2), 2)
-        filtre.append(
-            f"[{ultimul}][{n + k}:v]overlay=0:0:enable='between(t,{start},{end})'[o{k}]"
-        )
+        end = round(min(start + secunde_text, durata - 0.2), 2)
+        filtre.append(f"[{ultimul}][{n + k}:v]overlay=0:0:enable='between(t,{start},{end})'[o{k}]")
         ultimul = f"o{k}"
 
     harti = ["-map", f"[{ultimul}]"]
@@ -329,7 +362,6 @@ def construieste_video(cadre, muzica, texte, iesire: Path) -> Path:
 
 # ---------------------------------------------------------------- Telegram
 def split_descriere(descriere: str):
-    """Desparte textul de hashtag-uri, ca să le poți copia separat."""
     parti = descriere.rsplit("\n\n", 1)
     if len(parti) == 2 and parti[1].lstrip().startswith("#"):
         return parti[0].strip(), parti[1].strip()
@@ -345,16 +377,17 @@ def telegram_trimite(metoda, date=None, fisiere=None):
     return r.json()
 
 
-def trimite_pe_telegram(video: Path, descriere: str):
+def trimite_pe_telegram(video: Path, descriere: str, eticheta: str):
     chat = os.environ["TELEGRAM_CHAT_ID"].strip()
     text, hashtaguri = split_descriere(descriere)
+    telegram_trimite("sendMessage", {"chat_id": chat, "text": f"— {eticheta} —"})
     with video.open("rb") as f:
         telegram_trimite("sendVideo", {"chat_id": chat, "supports_streaming": "true"},
                          {"video": (video.name, f, "video/mp4")})
     telegram_trimite("sendMessage", {"chat_id": chat, "text": text})
     if hashtaguri:
         telegram_trimite("sendMessage", {"chat_id": chat, "text": hashtaguri})
-    log("Trimis pe Telegram: clipul, descrierea și hashtag-urile.")
+    log(f"Trimis pe Telegram: {eticheta}.")
 
 
 # ---------------------------------------------------------------- Instagram
@@ -381,6 +414,26 @@ def publica_reel(url_video, descriere):
 
 
 # ---------------------------------------------------------------- program
+def produ_varianta(stil, cadre, note, stamp):
+    """Creează un clip și descrierea lui pentru un stil (instagram sau tiktok)."""
+    par = STILURI[stil]
+    texte = texte_ecran(cadre[0], " ".join(note), stil)
+    descriere = descriere_reel(" ".join(note), texte, stil)
+    imagini_text = []
+    if texte:
+        marime = marime_comuna(texte)
+        for k, t in enumerate(texte):
+            imagini_text.append(deseneaza_text(t, marime, LUCRU / f"{stil}_text_{k}.png"))
+    video = construieste_video(cadre, alege_muzica(), imagini_text,
+                               par["secunde_cadru"], par["secunde_text"],
+                               LUCRU / f"{stamp}_{par['sufix']}.mp4")
+    log(f"\n----- {par['eticheta']} -----\n{descriere}\n")
+    if texte:
+        log("Texte pe ecran: " + " | ".join(texte))
+    log(f"Clip creat: {video.name}")
+    return video, descriere
+
+
 def main():
     mod = p.SETARI.get("mod_reel", "auto")
     drive = p.Drive()
@@ -411,38 +464,34 @@ def main():
     alese = [f for f, _ in alese_perechi]
     cadre = [c for _, c in alese_perechi]
     log("Poze alese: " + ", ".join(f["name"] for f in alese))
-
     note = [x for x in (p.nota_pentru(f, fisiere, drive) for f in alese) if x]
-    texte = texte_ecran(cadre[0], " ".join(note))
-    descriere = descriere_reel(" ".join(note), texte)
-    log("\n----- DESCRIERE -----\n" + descriere + "\n---------------------\n")
-
-    imagini_text = []
-    if texte:
-        marime = marime_comuna(texte)
-        for k, t in enumerate(texte):
-            imagini_text.append(deseneaza_text(t, marime, LUCRU / f"text_{k}.png"))
-    if texte:
-        log("Texte pe ecran: " + " | ".join(texte))
-
     stamp = datetime.datetime.now().strftime("%Y-%m-%d_%H%M")
-    video = construieste_video(cadre, alege_muzica(), imagini_text, LUCRU / f"{stamp}_reel.mp4")
-    log(f"Clip creat: {video.name}")
+
+    variante = []
+    video, descriere = produ_varianta("instagram", cadre, note, stamp)
+    variante.append(("instagram", video, descriere))
+    if stil_tiktok_activ():
+        video_tt, descriere_tt = produ_varianta("tiktok", cadre, note, stamp)
+        variante.append(("tiktok", video_tt, descriere_tt))
 
     if p.DOAR_TEST:
-        log("Mod TEST: nu s-a salvat și nu s-a publicat nimic.")
+        log("Mod TEST: nu s-a salvat și nu s-a trimis nimic.")
         return
 
     if mod == "telegram":
-        trimite_pe_telegram(video, descriere)
+        for stil, v, d in variante:
+            trimite_pe_telegram(v, d, STILURI[stil]["eticheta"])
         for f in alese:
             try:
                 drive.muta(f["id"], id_reels, id_postate)
             except Exception as e:
                 log(f"! Nu am putut muta {f['name']} în „Postate”: {e}")
-        p.adauga_in_istoric(video.name, ",".join(f["id"] for f in alese), "telegram", descriere)
-        p.commit_si_push(f"Istoric reel: {video.name}")
+        p.adauga_in_istoric(variante[0][1].name, ",".join(f["id"] for f in alese), "telegram", variante[0][2])
+        p.commit_si_push(f"Istoric reel: {variante[0][1].name}")
         return
+
+    # manual și auto: doar varianta Instagram
+    video, descriere = variante[0][1], variante[0][2]
 
     if mod == "manual":
         GATA.mkdir(exist_ok=True)
