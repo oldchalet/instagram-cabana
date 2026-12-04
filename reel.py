@@ -51,27 +51,39 @@ def log(mesaj):
 
 
 # ---------------------------------------------------------------- AI
+MODEL_REZERVA = "claude-haiku-5-5"
+
+
 def ai(content, max_tokens=300):
+    """Trimite un mesaj către Claude. Întoarce textul sau None. Loghează erorile."""
     cheie = os.environ.get("ANTHROPIC_API_KEY")
     if not cheie:
+        log("! ANTHROPIC_API_KEY lipsește din secrete.")
         return None
-    try:
-        r = requests.post(
-            "https://api.anthropic.com/v1/messages",
-            headers={"x-api-key": cheie, "anthropic-version": "2023-06-01",
-                     "content-type": "application/json"},
-            json={"model": p.SETARI.get("model_ai", "claude-sonnet-5-5"),
-                  "max_tokens": max_tokens,
-                  "messages": [{"role": "user", "content": content}]},
-            timeout=120,
-        )
-        if r.status_code != 200:
-            log(f"! Eroare AI ({r.status_code}).")
-            return None
-        return "".join(b.get("text", "") for b in r.json()["content"]).strip()
-    except requests.RequestException as e:
-        log(f"! Eroare AI: {e}")
-        return None
+    modele = [p.SETARI.get("model_ai", "claude-sonnet-5-5")]
+    if MODEL_REZERVA not in modele:
+        modele.append(MODEL_REZERVA)
+    for model in modele:
+        try:
+            r = requests.post(
+                "https://api.anthropic.com/v1/messages",
+                headers={"x-api-key": cheie, "anthropic-version": "2023-06-01",
+                         "content-type": "application/json"},
+                json={"model": model, "max_tokens": max_tokens,
+                      "messages": [{"role": "user", "content": content}]},
+                timeout=120,
+            )
+        except requests.RequestException as e:
+            log(f"! Eroare de rețea la AI ({model}): {e}")
+            continue
+        if r.status_code == 200:
+            text = "".join(b.get("text", "") for b in r.json().get("content", [])).strip()
+            if text:
+                return text
+            log(f"! AI ({model}) a răspuns gol.")
+            continue
+        log(f"! Eroare AI ({model}, {r.status_code}): {r.text[:300]}")
+    return None
 
 
 def imagine_b64(cale: Path):
@@ -132,9 +144,9 @@ UNGHIURI = [
 
 
 def descriere_reel(note_text: str, texte: list):
-    """Descriere de vânzare, diferită pentru fiecare Reel: se bazează pe detaliile cabanei
-    și pe textele de pe ecran ale acelui clip. Nu primește imaginea, ca să nu descrie detalii din cadru."""
-    text = (
+    """Descriere de vânzare, diferită pentru fiecare Reel: bazată pe detaliile cabanei
+    și pe textele de pe ecran. Încearcă JSON, apoi text simplu, abia apoi descrierea de rezervă."""
+    context = (
         "Scrii descrierea unei postări de Instagram (Reel) pentru o cabană de închiriat. "
         "Scopul este să convingi oamenii să facă o rezervare.\n\n"
         f"DETALII DESPRE CABANĂ (folosește doar acestea, nu inventa):\n{p.SETARI.get('despre_cabana', '')}\n"
@@ -142,6 +154,8 @@ def descriere_reel(note_text: str, texte: list):
         f"Contact: {p.SETARI.get('contact', '')}\n\n"
         f"TEXTELE DE PE ECRANUL ACESTUI CLIP: {' | '.join(texte) if texte else '(niciunul)'}\n"
         f"Notă de la proprietar (dacă există): {note_text or '(niciuna)'}\n\n"
+    )
+    reguli = (
         "PAȘI:\n"
         "1. Alege un unghi dintre cele de mai jos, cel care se potrivește cel mai bine cu textele "
         "de pe ecran. Unghiuri: " + "; ".join(UNGHIURI) + ".\n"
@@ -151,15 +165,26 @@ def descriere_reel(note_text: str, texte: list):
         "4. Nu descrie un detaliu vizual din clip (acoperiș, horn, o cameră, un obiect). "
         "Vorbește despre experiență și despre ce primește oaspetele.\n"
         "5. Maximum 2 emoji. Încheie cu un îndemn clar la rezervare și cu contactul"
-        + (" sau cu „Link în bio”." if not p.SETARI.get("link_rezervare", "").strip() else ". Scrie „Link în bio”.") + "\n\n"
-        'Răspunde DOAR cu JSON: {"text": "descrierea", "hashtaguri": ["12 hashtag-uri relevante, fără #"]}'
+        + (" sau cu „Link în bio”." if not p.SETARI.get("link_rezervare", "").strip() else ". Scrie „Link în bio”.") + "\n"
     )
-    date = json_din_text(ai([{"type": "text", "text": text}], max_tokens=600))
-    try:
+
+    # 1. JSON
+    date = json_din_text(ai([{"type": "text", "text": context + reguli +
+        'Răspunde DOAR cu JSON: {"text": "descrierea", "hashtaguri": ["12 hashtag-uri relevante, fără #"]}'}],
+        max_tokens=600))
+    if date and date.get("text"):
         return p.construieste_descriere(date["text"], date.get("hashtaguri", []))
-    except (TypeError, KeyError):
-        log("! Descrierea AI nu a putut fi citită, folosesc descrierea implicită.")
-        return p.descriere_implicita()
+
+    # 2. text simplu, fără JSON
+    log("! Răspunsul în JSON nu s-a putut citi, cer textul simplu.")
+    simplu = ai([{"type": "text", "text": context + reguli +
+        "Răspunde doar cu textul descrierii, fără JSON și fără hashtag-uri."}], max_tokens=600)
+    if simplu:
+        return p.construieste_descriere(simplu.strip().strip('"„”“'), [])
+
+    # 3. ultima variantă
+    log("! AI-ul nu a răspuns. Folosesc descrierea implicită.")
+    return p.descriere_implicita()
 
 
 def texte_ecran(cadru0: Path, descriere: str):
