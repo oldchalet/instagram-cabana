@@ -55,7 +55,7 @@ MODEL_REZERVA = "claude-haiku-5-5"
 MAX_HASHTAG = 10          # total per postare: 5-10, inclusiv cele fixe din setari.json
 
 
-def ai(content, max_tokens=300):
+def ai(content, max_tokens=4000):
     """Trimite un mesaj către Claude. Întoarce textul sau None. Loghează erorile."""
     cheie = os.environ.get("ANTHROPIC_API_KEY")
     if not cheie:
@@ -81,7 +81,8 @@ def ai(content, max_tokens=300):
             text = "".join(b.get("text", "") for b in r.json().get("content", [])).strip()
             if text:
                 return text
-            log(f"! AI ({model}) a răspuns gol.")
+            motiv = r.json().get("stop_reason")
+            log(f"! AI ({model}) a răspuns gol (stop_reason={motiv}).")
             continue
         log(f"! Eroare AI ({model}, {r.status_code}): {r.text[:300]}")
     return None
@@ -175,7 +176,7 @@ def descriere_reel(note_text: str, texte: list):
         'Amestecă: câteva locale (Iași, Moldova, România) și câteva de nișă (cabană A-frame, escapadă, weekend în natură). '
         'Nu pune hashtag-uri nerelevante.\n'
         f'Răspunde DOAR cu JSON: {{"text": "descrierea", "hashtaguri": ["{max(1, MAX_HASHTAG - len(p.SETARI.get("hashtaguri_fixe", [])))} hashtag-uri, fără #"]}}'}],
-        max_tokens=600))
+        max_tokens=4000))
     if date and date.get("text"):
         limita = max(0, MAX_HASHTAG - len(p.SETARI.get("hashtaguri_fixe", [])))
         return p.construieste_descriere(date["text"], list(date.get("hashtaguri", []))[:limita])
@@ -183,7 +184,7 @@ def descriere_reel(note_text: str, texte: list):
     # 2. text simplu, fără JSON
     log("! Răspunsul în JSON nu s-a putut citi, cer textul simplu.")
     simplu = ai([{"type": "text", "text": context + reguli +
-        "Răspunde doar cu textul descrierii, fără JSON și fără hashtag-uri."}], max_tokens=600)
+        "Răspunde doar cu textul descrierii, fără JSON și fără hashtag-uri."}], max_tokens=4000)
     if simplu:
         return p.construieste_descriere(simplu.strip().strip('"„”“'), [])
 
@@ -203,7 +204,7 @@ def texte_ecran(cadru0: Path, descriere: str):
         'Răspunde DOAR cu JSON: {"texte": ["text1", "text2", "text3"]}\n\n'
         f"Descriere: {descriere[:600]}"
     )
-    date = json_din_text(ai([imagine_b64(cadru0), {"type": "text", "text": text}], max_tokens=200))
+    date = json_din_text(ai([imagine_b64(cadru0), {"type": "text", "text": text}], max_tokens=4000))
     try:
         curate = []
         for t in date["texte"]:
