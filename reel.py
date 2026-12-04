@@ -198,9 +198,30 @@ def texte_pe_poze(mici, note_text: str, stil: str):
     return [t if t and "\n" not in t and len(t.split()) <= 7 else "" for t in lista]
 
 
+def descrieri_anterioare(n=5):
+    """Ultimele n descrieri din istoric.csv, ca AI-ul să nu repete formulările."""
+    import csv
+    fisier = ROOT / "istoric.csv"
+    if not fisier.exists():
+        return []
+    with fisier.open(encoding="utf-8", newline="") as f:
+        randuri = list(csv.DictReader(f))
+    return [(r.get("descriere") or "")[:300] for r in randuri[-n:] if r.get("descriere")]
+
+
 def descriere_reel(note_text: str, texte: list, stil: str):
     """Descriere de vânzare, diferită pentru fiecare clip, bazată pe detaliile cabanei
     și pe textele de pe ecran. Nu primește imaginea. Pentru TikTok e mai scurtă."""
+    anterioare = descrieri_anterioare()
+    evitare = (
+        "REGULI DE VARIETATE:\n"
+        "- NU încheia descrierea cu capacitatea cabanei sau cu animalele de companie. "
+        "Dacă le menționezi, fă-o cel mult o dată, în treacăt, și doar dacă se leagă de unghiul ales.\n"
+        "- Nu repeta fraze, expresii sau îndemnuri din descrierile de mai jos.\n"
+        "- Începe și încheie diferit față de descrierile anterioare.\n"
+        + ("DESCRIERI ANTERIOARE (nu le repeta):\n- " + "\n- ".join(anterioare) + "\n" if anterioare else "")
+        + "\n"
+    )
     context = (
         "Scrii descrierea unei postări (Reel sau TikTok) pentru o cabană de închiriat. "
         "Scopul este să convingi oamenii să facă o rezervare.\n\n"
@@ -240,14 +261,14 @@ def descriere_reel(note_text: str, texte: list, stil: str):
         )
 
     # 1. JSON
-    date = json_din_text(ai([{"type": "text", "text": context + reguli + hashtaguri_cerinta +
+    date = json_din_text(ai([{"type": "text", "text": context + evitare + reguli + hashtaguri_cerinta +
         f'Răspunde DOAR cu JSON: {{"text": "descrierea", "hashtaguri": ["{limita} hashtag-uri, fără #"]}}'}]))
     if date and date.get("text"):
         return p.construieste_descriere(date["text"], list(date.get("hashtaguri", []))[:limita])
 
     # 2. text simplu
     log("! Răspunsul în JSON nu s-a putut citi, cer textul simplu.")
-    simplu = ai([{"type": "text", "text": context + reguli +
+    simplu = ai([{"type": "text", "text": context + evitare + reguli +
         "Răspunde doar cu textul descrierii, fără JSON și fără hashtag-uri."}])
     if simplu:
         return p.construieste_descriere(simplu.strip().strip('"„”“'), [])
