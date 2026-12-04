@@ -52,6 +52,7 @@ def log(mesaj):
 
 # ---------------------------------------------------------------- AI
 MODEL_REZERVA = "claude-haiku-5-5"
+MAX_HASHTAG = 10          # total per postare: 5-10, inclusiv cele fixe din setari.json
 
 
 def ai(content, max_tokens=300):
@@ -170,10 +171,14 @@ def descriere_reel(note_text: str, texte: list):
 
     # 1. JSON
     date = json_din_text(ai([{"type": "text", "text": context + reguli +
-        'Răspunde DOAR cu JSON: {"text": "descrierea", "hashtaguri": ["12 hashtag-uri relevante, fără #"]}'}],
+        f'HASHTAG-URI: {max(1, MAX_HASHTAG - len(p.SETARI.get("hashtaguri_fixe", [])))} în total, fără #, fără spații, fără duplicate. '
+        'Amestecă: câteva locale (Iași, Moldova, România) și câteva de nișă (cabană A-frame, escapadă, weekend în natură). '
+        'Nu pune hashtag-uri nerelevante.\n'
+        f'Răspunde DOAR cu JSON: {{"text": "descrierea", "hashtaguri": ["{max(1, MAX_HASHTAG - len(p.SETARI.get("hashtaguri_fixe", [])))} hashtag-uri, fără #"]}}'}],
         max_tokens=600))
     if date and date.get("text"):
-        return p.construieste_descriere(date["text"], date.get("hashtaguri", []))
+        limita = max(0, MAX_HASHTAG - len(p.SETARI.get("hashtaguri_fixe", [])))
+        return p.construieste_descriere(date["text"], list(date.get("hashtaguri", []))[:limita])
 
     # 2. text simplu, fără JSON
     log("! Răspunsul în JSON nu s-a putut citi, cer textul simplu.")
