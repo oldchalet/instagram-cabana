@@ -1,10 +1,21 @@
 """
-Reel automat din poze puse în folderul „Reels” din Google Drive.
+Reel automat din pozele și clipurile puse în folderul „Reels” din Google Drive.
+
+Fiecare clip e editat altfel. La fiecare rulare programul alege o „rețetă” nouă:
+  - conceptul textelor (POV, poveste, motive, întrebare, momentele zilei, poetic, minimal)
+  - ritmul tăieturilor (constant, accelerat, cu un cadru care „respiră”, hook rapid)
+  - tranzițiile (tăieturi sec, dizolvări, whip cu blur, mix)
+  - mișcarea camerei (zoom lent, panoramare, înclinare, mixt)
+  - culoarea (auriu cald, film moale, natural, cinematic, seară caldă)
+  - fontul și așezarea textului (serif elegant, editorial, scris de mână, cutie TikTok, minimal, condensat)
+  - animația textului (fade, alunecare, cuvânt cu cuvânt)
+  - finalul (card cu numele cabanei, îndemn pe ultimul cadru, fără card)
+Ultimele rețete se țin minte în stiluri_folosite.json, ca să nu se repete.
 
 Variante:
-  - Instagram (implicit): cadre de 2,5 s, tăieturi sec, 3 texte, descriere de vânzare.
-  - TikTok (opțional, "stil_tiktok": true în setari.json): cadre de 1,8 s, hook în primele secunde,
-    texte mai scurte, descriere de 1-2 propoziții și 3-5 hashtag-uri.
+  - Instagram (implicit)
+  - TikTok (opțional, "stil_tiktok": true în setari.json): ritm mai rapid, hook în primul cadru,
+    descriere scurtă. Primește altă rețetă decât varianta Instagram.
 
 Mod (setari.json, "mod_reel"):
   - "telegram": trimite clipurile, descrierile și hashtag-urile pe Telegram
@@ -13,8 +24,10 @@ Mod (setari.json, "mod_reel"):
 """
 
 import base64
+import csv
 import datetime
 import json
+import math
 import os
 import random
 import subprocess
@@ -23,7 +36,7 @@ import time
 from pathlib import Path
 
 import requests
-from PIL import Image, ImageDraw, ImageEnhance, ImageFont, ImageOps
+from PIL import Image, ImageDraw, ImageFilter, ImageFont, ImageOps
 
 import publica as p
 
@@ -31,46 +44,101 @@ ROOT = Path(__file__).resolve().parent
 LUCRU = ROOT / "_lucru_reel"
 MUZICA = ROOT / "muzica"
 GATA = ROOT / "gata_de_postat"
+ISTORIC_STILURI = ROOT / "stiluri_folosite.json"
 FOLDER_REELS = "Reels"
-MIN_POZE, MAX_POZE, MAX_CANDIDATI = 3, 6, 8
+MIN_CADRE, MAX_CADRE, MAX_CANDIDATI = 3, 6, 8
 FPS = 30
 W, H = 1080, 1920
-FACTOR_ZOOM = 3
-ZOOM_PAS, ZOOM_MAX = 0.0005, 1.08
-CULOARE_TEXT = (255, 255, 255, 255)   # alb, cu umbră discretă pentru lizibilitate
-FONTURI = [
+FACTOR_ZOOM = 3            # pozele se măresc de 3 ori înainte de mișcare -> fără tremur
+EXT_VIDEO = {".mp4", ".mov", ".m4v"}
+MODEL_REZERVA = "claude-haiku-5-5"
+
+# fonturile se descarcă de workflow în ~/fonturi; se pot pune și în folderul „fonturi” din repository
+DIRECTOARE_FONTURI = [Path(os.environ.get("FONTURI_DIR", Path.home() / "fonturi")), ROOT / "fonturi"]
+FONT_REZERVA = [
     "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf",
     "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf",
 ]
-MODEL_REZERVA = "claude-haiku-5-5"
 
-# parametrii pe variantă
-STILURI = {
+ETICHETE = {"instagram": "INSTAGRAM Reel", "tiktok": "TIKTOK"}
+SECUNDE_BAZA = {"instagram": 2.4, "tiktok": 1.7}
+DURATA_TOTALA = {"instagram": (10.0, 15.0), "tiktok": (8.0, 12.0)}   # secunde, minim și maxim
+HASHTAGURI_TOTAL = {"instagram": 10, "tiktok": 5}
+
+# ---------------------------------------------------------------- rețete
+CONCEPTE = {
+    "pov": "Texte la persoana a doua, ca gândul oaspetelui, uneori începute cu „POV:” sau „tu, …”. "
+           "Exemplu de ton: „POV: ai uitat de telefon”.",
+    "poveste": "O mini-poveste care curge de la un cadru la altul, ca un jurnal de weekend "
+               "(sosirea, seara, dimineața). Fiecare text continuă ideea celui dinainte.",
+    "motive": "O listă de motive numerotate: „1. …”, „2. …”. Fiecare cadru e un motiv concret, legat de ce se vede.",
+    "intrebare": "Primul text e o întrebare care oprește scroll-ul. Celelalte răspund la ea, cadru cu cadru.",
+    "ora": "Momente ale zilei, cu ora în față: „07:40 — …”, „19:00 — …”. Ora trebuie să se potrivească cu lumina din poză.",
+    "poetic": "Fraze scurte, calde și liniștite, ca niște gânduri. Fără clișee de agenție de turism.",
+    "minimal": "Unul până la trei cuvinte pe cadru, ca niște etichete elegante. Mult spațiu, puține cuvinte.",
+}
+RITMURI = ["constant", "accelerat", "respiratie", "hook_rapid"]
+TRANZITII = ["taieturi", "dizolvari", "whip", "mix_uman"]
+MISCARI = ["lin", "panoramic", "mixt"]
+CULORI = {
+    "auriu_cald": "colorbalance=rs=0.04:gs=0.01:bs=-0.05:rm=0.05:gm=0.01:bm=-0.05:rh=0.03:bh=-0.03,"
+                  "eq=contrast=1.05:saturation=1.10:gamma=1.02",
+    "film_moale": "curves=all='0/0.05 0.5/0.52 1/0.95',colorbalance=rs=0.02:bs=0.03:rh=0.03:bh=-0.02,"
+                  "eq=saturation=0.86:contrast=0.97",
+    "natural_clar": "eq=contrast=1.07:saturation=1.08:brightness=0.01,unsharp=5:5:0.4",
+    "cinematic": "colorbalance=rs=-0.04:gs=0.0:bs=0.05:rh=0.05:gh=0.01:bh=-0.04,"
+                 "eq=contrast=1.09:saturation=0.94",
+    "seara_calda": "colorbalance=rm=0.06:gm=0.02:bm=-0.06:rh=0.04:bh=-0.05,"
+                   "eq=contrast=1.04:saturation=1.0:gamma=0.97",
+}
+CULORI_CU_GRANULATIE = {"film_moale": 7, "cinematic": 5, "seara_calda": 4}
+CULORI_CU_VINIETA = {"cinematic", "seara_calda", "film_moale"}
+
+STILURI_TEXT = {
+    "serif_elegant": dict(fonturi=["PlayfairDisplay-Italic[wght].ttf", "DMSerifDisplay-Italic.ttf"], greutate=500,
+                          marime=68, culoare=(255, 255, 255), litere="normal", spatiere=0,
+                          aliniere="centru", y=0.50, umbra=True),
+    "editorial": dict(fonturi=["Montserrat[wght].ttf"], greutate=600, marime=46, culoare=(250, 243, 232),
+                      litere="mari", spatiere=6, aliniere="stanga", y=0.76, umbra=True, linie=True),
+    "scris_mana": dict(fonturi=["Caveat[wght].ttf"], greutate=700, marime=92, culoare=(255, 248, 236),
+                       litere="normal", spatiere=0, aliniere="centru", y=0.66, umbra=True, rotire=True),
+    "cutie_tiktok": dict(fonturi=["Poppins-SemiBold.ttf", "Montserrat[wght].ttf"], greutate=600, marime=50,
+                         culoare=(20, 20, 20), litere="normal", spatiere=0, aliniere="centru", y=0.30,
+                         umbra=False, cutie=(255, 255, 255, 238)),
+    "minimal": dict(fonturi=["Poppins-Light.ttf"], greutate=300, marime=62, culoare=(255, 255, 255),
+                    litere="mici", spatiere=1, aliniere="centru", y=0.82, umbra=True),
+    "condensat": dict(fonturi=["BebasNeue-Regular.ttf", "Oswald[wght].ttf"], greutate=600, marime=96,
+                      culoare=(255, 255, 255), litere="mari", spatiere=3, aliniere="centru", y=0.47, umbra=True),
+}
+ANIMATII = ["fade", "alunecare", "cuvinte"]
+ORDINI = {
+    "clasic": "întâi un exterior sau o priveliște, apoi interior, apoi detalii, iar la final o imagine de atmosferă",
+    "dezvaluire": "începe cu un detaliu de aproape (o textură, o cană, o lumină), apoi deschide spre interior, "
+                  "iar exteriorul cabanei apare abia la final, ca o dezvăluire",
+    "interior_intai": "începe dinăuntru (living, șemineu, dormitor), apoi ieși spre terasă și natură",
+    "zi_spre_seara": "ordonează după lumină: de la lumina zilei spre lumina caldă de seară",
+}
+FINALURI = ["card", "ultimul_cadru", "fara"]
+
+PREFERINTE = {   # ponderi pe platformă (mai mare = mai des)
     "instagram": {
-        "eticheta": "INSTAGRAM Reel",
-        "secunde_cadru": 2.5,
-        "secunde_text": 3.3,
-        "texte": 3,
-        "hashtaguri_total": 10,
-        "sufix": "reel",
+        "ritm": {"constant": 2, "accelerat": 2, "respiratie": 3, "hook_rapid": 1},
+        "tranzitii": {"taieturi": 2, "dizolvari": 3, "whip": 1, "mix_uman": 3},
+        "text": {"serif_elegant": 3, "editorial": 3, "scris_mana": 2, "cutie_tiktok": 1, "minimal": 3, "condensat": 2},
     },
     "tiktok": {
-        "eticheta": "TIKTOK",
-        "secunde_cadru": 1.8,
-        "secunde_text": 2.5,
-        "texte": 3,
-        "hashtaguri_total": 5,
-        "sufix": "tiktok",
+        "ritm": {"constant": 1, "accelerat": 3, "respiratie": 1, "hook_rapid": 3},
+        "tranzitii": {"taieturi": 3, "dizolvari": 1, "whip": 3, "mix_uman": 2},
+        "text": {"serif_elegant": 1, "editorial": 1, "scris_mana": 2, "cutie_tiktok": 3, "minimal": 2, "condensat": 3},
     },
 }
-
 UNGHIURI = [
     "liniște și deconectare de la oraș",
     "un weekend romantic în doi",
     "vacanță cu familia și copiii",
     "escapadă cu prietenii",
     "weekend de iarnă, cu căldură și șemineu",
-    "relaxare totală, cu saună, terasă și natură",
+    "relaxare totală, cu terasă și natură",
     "sejur de lucru sau de recuperare, departe de agitație",
     "aventură și explorare în zonă",
 ]
@@ -82,6 +150,49 @@ def log(mesaj):
 
 def stil_tiktok_activ():
     return bool(p.SETARI.get("stil_tiktok", False))
+
+
+def stiluri_recente():
+    try:
+        return json.loads(ISTORIC_STILURI.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return []
+
+
+def salveaza_stiluri(retete):
+    lista = stiluri_recente()
+    lista.append({"data": datetime.datetime.now().isoformat(timespec="minutes"), **retete})
+    ISTORIC_STILURI.write_text(json.dumps(lista[-12:], ensure_ascii=False, indent=1), encoding="utf-8")
+
+
+def alege(optiuni, evitate=(), ponderi=None):
+    """Alege la întâmplare (cu ponderi), evitând valorile folosite recent."""
+    optiuni = list(optiuni)
+    libere = [o for o in optiuni if o not in evitate] or optiuni
+    greutati = [(ponderi or {}).get(o, 1) for o in libere]
+    return random.choices(libere, weights=greutati, k=1)[0]
+
+
+def alege_reteta(platforma, alte_retete=()):
+    """O rețetă nouă, diferită de ultimele 2 clipuri de pe aceeași platformă și de cealaltă variantă de azi."""
+    recente = [r[platforma] for r in stiluri_recente()[-2:] if platforma in r]
+    recente += list(alte_retete)
+    evitate = lambda cheie: {r.get(cheie) for r in recente}
+    pref = PREFERINTE[platforma]
+    r = {
+        "concept": alege(CONCEPTE, evitate("concept")),
+        "ritm": alege(RITMURI, evitate("ritm"), pref["ritm"]),
+        "tranzitii": alege(TRANZITII, evitate("tranzitii"), pref["tranzitii"]),
+        "miscare": alege(MISCARI, evitate("miscare")),
+        "culoare": alege(CULORI, evitate("culoare")),
+        "text": alege(STILURI_TEXT, evitate("text"), pref["text"]),
+        "animatie": alege(ANIMATII, evitate("animatie")),
+        "ordine": alege(ORDINI, evitate("ordine")),
+        "final": alege(FINALURI, evitate("final")),
+    }
+    if r["text"] == "minimal" and r["animatie"] == "cuvinte":
+        r["animatie"] = "alunecare"
+    return r
 
 
 # ---------------------------------------------------------------- AI
@@ -102,7 +213,7 @@ def ai(content, max_tokens=4000):
                          "content-type": "application/json"},
                 json={"model": model, "max_tokens": max_tokens,
                       "messages": [{"role": "user", "content": content}]},
-                timeout=120,
+                timeout=180,
             )
         except requests.RequestException as e:
             log(f"! Eroare de rețea la AI ({model}): {e}")
@@ -131,19 +242,20 @@ def json_din_text(raspuns):
         return None
 
 
-def alege_pozele_ai(candidati, mici):
-    """AI-ul alege și ordonează 4-6 poze. Dacă nu reușește, alege la întâmplare."""
+def alege_cadrele_ai(candidati, reteta):
+    """AI-ul alege și ordonează 4-6 cadre (poze sau clipuri), după ordinea din rețetă."""
     text = (
-        f"Ai {len(candidati)} poze pentru un Reel de Instagram al unei cabane A-frame. "
-        "Alege 4 până la 6 poze: bine luminate, fără blur, cu cadre atractive, fără poze aproape identice. "
-        "Ordonează-le: întâi un exterior sau o priveliște, apoi interior, apoi detalii (dormitor, baie, "
-        "bucătărie, terasă), iar ultima să fie o imagine frumoasă de exterior sau de atmosferă. "
-        'Răspunde DOAR cu JSON, fără alt text: {"ordine": [numerele pozelor în ordinea aleasă, începând cu 1]}'
+        f"Ai {len(candidati)} cadre (poze sau capturi din clipuri video) pentru un Reel al unei cabane A-frame. "
+        "Alege 4 până la 6: bine luminate, clare, atractive, fără cadre aproape identice. "
+        "Dacă există clipuri video, include cel puțin unul. "
+        f"Ordinea dorită: {ORDINI[reteta['ordine']]}. "
+        'Răspunde DOAR cu JSON, fără alt text: {"ordine": [numerele cadrelor în ordinea aleasă, începând cu 1]}'
     )
     continut = []
-    for i, m in enumerate(mici, 1):
-        continut.append({"type": "text", "text": f"Poza {i}:"})
-        continut.append(imagine_b64(m))
+    for i, c in enumerate(candidati, 1):
+        eticheta = "clip video" if c["tip"] == "video" else "poză"
+        continut.append({"type": "text", "text": f"Cadrul {i} ({eticheta}):"})
+        continut.append(imagine_b64(c["mic"]))
     continut.append({"type": "text", "text": text})
 
     date = json_din_text(ai(continut))
@@ -154,53 +266,68 @@ def alege_pozele_ai(candidati, mici):
             if 0 <= n < len(candidati) and n not in vazute:
                 vazute.add(n)
                 ordine.append(candidati[n])
-        if len(ordine) >= MIN_POZE:
-            return ordine[:MAX_POZE]
+        if len(ordine) >= MIN_CADRE:
+            return ordine[:MAX_CADRE]
     except (TypeError, ValueError, KeyError):
         pass
-    log("! AI-ul nu a ales poze, aleg la întâmplare.")
-    return candidati[:MAX_POZE]
+    log("! AI-ul nu a ales cadrele, aleg la întâmplare.")
+    return candidati[:MAX_CADRE]
 
 
-def texte_pe_poze(mici, note_text: str, stil: str):
-    """Câte un text pentru fiecare poză, care descrie ce se vede în ea (pat, living, terasă etc.).
-    Întoarce o listă de aceeași lungime cu pozele; „” înseamnă fără text pe cardul respectiv."""
-    n = len(mici)
-    if stil == "tiktok":
-        cerinta = (
-            "Pentru FIECARE poză, scrie un text scurt (2 până la 5 cuvinte) care descrie ce se vede în ea. "
-            "Prima poză primește un HOOK: o întrebare sau o provocare. "
-        )
-    else:
-        cerinta = (
-            "Pentru FIECARE poză, scrie un text scurt (3 până la 6 cuvinte, în română cu diacritice) "
-            "care descrie ce se vede în ea, de exemplu patul, livingul, terasa sau priveliștea. "
-        )
-    cerinta += (
-        "Textul trebuie să corespundă exact cu ce arată poza, nu cu alte detalii. "
-        "Fără ghilimele, fără emoji, fără punct final."
-    )
+def texte_recente(n=3):
+    texte = []
+    for r in stiluri_recente()[-n:]:
+        for platforma in ("instagram", "tiktok"):
+            texte += (r.get(platforma) or {}).get("texte", [])
+    return [t for t in texte if t]
+
+
+def texte_pe_cadre(cadre, note_text, platforma, reteta):
+    """Câte un text pentru fiecare cadru, în vocea conceptului ales și potrivit cu ce se vede în cadru.
+    „” = cadru fără text (un editor uman nu pune text pe fiecare cadru)."""
+    n = len(cadre)
+    stil = STILURI_TEXT[reteta["text"]]
+    lungime = "1 până la 3 cuvinte" if reteta["concept"] == "minimal" else (
+        "2 până la 5 cuvinte" if platforma == "tiktok" or stil["marime"] >= 90 else "3 până la 7 cuvinte")
+    reguli = [
+        f"CONCEPT: {CONCEPTE[reteta['concept']]}",
+        f"Pentru FIECARE cadru scrie un text de {lungime}, în română cu diacritice, în vocea conceptului.",
+        "Textul trebuie să se lege de ce se vede în ACEL cadru (patul → odihnă, terasa → dimineți afară etc.). "
+        "Nu vorbi despre terasă pe o poză cu dormitorul.",
+        "Scrie ca un om care își iubește cabana, natural, nu ca o reclamă. Fără clișee "
+        "(„oază de liniște”, „experiență de neuitat”, „te așteaptă”).",
+        "Lasă 1 sau 2 cadre fără text (\"\"), acolo unde imaginea spune totul singură. Primul cadru are mereu text.",
+        "Fără ghilimele, fără emoji, fără punct final. Poți folosi „…” sau „—” dacă se potrivește.",
+    ]
+    if platforma == "tiktok":
+        reguli.append("Primul text e un HOOK care oprește scroll-ul (întrebare, provocare sau POV).")
+    if reteta["final"] == "ultimul_cadru":
+        reguli.append("Textul de pe ULTIMUL cadru e o invitație scurtă și caldă la rezervare.")
+    recente = texte_recente()
+    if recente:
+        reguli.append("Nu repeta aceste texte folosite recent: " + " | ".join(recente[:15]))
+
     content = []
-    for i, m in enumerate(mici, 1):
-        content.append({"type": "text", "text": f"Poza {i}:"})
-        content.append(imagine_b64(m))
+    for i, c in enumerate(cadre, 1):
+        content.append({"type": "text", "text": f"Cadrul {i}:"})
+        content.append(imagine_b64(c["mic"]))
     content.append({"type": "text", "text": (
-        cerinta + "\nNote (dacă există): " + (note_text or "(niciuna)") + "\n"
-        + f'Răspunde DOAR cu JSON: {{"texte": [{n} texte, în ordinea pozelor]}}'
+        "Scrii textele de pe ecran pentru un clip scurt cu o cabană A-frame de închiriat.\n"
+        + "\n".join("- " + r for r in reguli)
+        + "\nNote de la proprietar: " + (note_text or "(niciuna)")
+        + f'\nRăspunde DOAR cu JSON: {{"texte": [{n} texte, în ordinea cadrelor]}}'
     )})
     date = json_din_text(ai(content))
     try:
         lista = [str(t).strip().strip('"„”“').strip() for t in date["texte"]]
     except (TypeError, KeyError):
-        log("! AI-ul nu a returnat texte pe poze. Clipul rămâne fără text.")
+        log("! AI-ul nu a returnat textele. Clipul rămâne fără text.")
         return [""] * n
     lista = (lista + [""] * n)[:n]
-    return [t if t and "\n" not in t and len(t.split()) <= 7 else "" for t in lista]
+    return [t if t and "\n" not in t and len(t.split()) <= 9 else "" for t in lista]
 
 
 def descrieri_anterioare(n=5):
-    """Ultimele n descrieri din istoric.csv, ca AI-ul să nu repete formulările."""
-    import csv
     fisier = ROOT / "istoric.csv"
     if not fisier.exists():
         return []
@@ -209,9 +336,9 @@ def descrieri_anterioare(n=5):
     return [(r.get("descriere") or "")[:300] for r in randuri[-n:] if r.get("descriere")]
 
 
-def descriere_reel(note_text: str, texte: list, stil: str):
-    """Descriere de vânzare, diferită pentru fiecare clip, bazată pe detaliile cabanei
-    și pe textele de pe ecran. Nu primește imaginea. Pentru TikTok e mai scurtă."""
+def descriere_reel(note_text: str, texte: list, platforma: str, concept: str):
+    """Descriere de vânzare, diferită pentru fiecare clip, bazată pe detaliile cabanei,
+    pe textele de pe ecran și pe conceptul clipului. Nu primește imaginea."""
     anterioare = descrieri_anterioare()
     evitare = (
         "REGULI DE VARIETATE:\n"
@@ -229,15 +356,16 @@ def descriere_reel(note_text: str, texte: list, stil: str):
         f"Locație: {p.SETARI.get('locatie', '')}\n"
         f"Contact: {p.SETARI.get('contact', '')}\n\n"
         f"TEXTELE DE PE ECRANUL ACESTUI CLIP: {' | '.join(texte) if texte else '(niciunul)'}\n"
+        f"STILUL CLIPULUI: {CONCEPTE[concept]} Descrierea păstrează aceeași atmosferă, dar e scrisă normal.\n"
         f"Notă de la proprietar (dacă există): {note_text or '(niciuna)'}\n\n"
     )
-    limita = max(1, STILURI[stil]["hashtaguri_total"] - len(p.SETARI.get("hashtaguri_fixe", [])))
+    limita = max(1, HASHTAGURI_TOTAL[platforma] - len(p.SETARI.get("hashtaguri_fixe", [])))
     hashtaguri_cerinta = (
         f"HASHTAG-URI: {limita} în total, fără #, fără spații, fără duplicate. "
         "Amestecă câteva locale (Iași, Moldova, România) cu câteva de nișă (cabană A-frame, escapadă, weekend în natură). "
         "Nu pune hashtag-uri nerelevante.\n"
     )
-    if stil == "tiktok":
+    if platforma == "tiktok":
         reguli = (
             "PAȘI:\n"
             "1. Alege un unghi care se potrivește cu textele de pe ecran: " + "; ".join(UNGHIURI) + ".\n"
@@ -260,25 +388,345 @@ def descriere_reel(note_text: str, texte: list, stil: str):
             + (" sau cu „Link în bio”." if not p.SETARI.get("link_rezervare", "").strip() else ". Scrie „Link în bio”.") + "\n"
         )
 
-    # 1. JSON
     date = json_din_text(ai([{"type": "text", "text": context + evitare + reguli + hashtaguri_cerinta +
         f'Răspunde DOAR cu JSON: {{"text": "descrierea", "hashtaguri": ["{limita} hashtag-uri, fără #"]}}'}]))
     if date and date.get("text"):
         return p.construieste_descriere(date["text"], list(date.get("hashtaguri", []))[:limita])
 
-    # 2. text simplu
     log("! Răspunsul în JSON nu s-a putut citi, cer textul simplu.")
     simplu = ai([{"type": "text", "text": context + evitare + reguli +
         "Răspunde doar cu textul descrierii, fără JSON și fără hashtag-uri."}])
     if simplu:
         return p.construieste_descriere(simplu.strip().strip('"„”“'), [])
 
-    # 3. ultima variantă
     log("! AI-ul nu a răspuns. Folosesc descrierea implicită.")
     return p.descriere_implicita()
 
 
-# ---------------------------------------------------------------- imagini
+# ---------------------------------------------------------------- pregătirea cadrelor
+def ruleaza(cmd):
+    r = subprocess.run(cmd, capture_output=True, text=True)
+    if r.returncode != 0:
+        raise RuntimeError(f"ffmpeg a eșuat:\n{r.stderr[-1500:]}")
+    return r
+
+
+def info_video(cale: Path):
+    r = subprocess.run(
+        ["ffprobe", "-v", "error", "-select_streams", "v:0",
+         "-show_entries", "stream=color_transfer:format=duration", "-of", "json", str(cale)],
+        capture_output=True, text=True)
+    try:
+        d = json.loads(r.stdout)
+        durata = float(d.get("format", {}).get("duration", 0) or 0)
+        transfer = (d.get("streams") or [{}])[0].get("color_transfer", "")
+    except ValueError:
+        durata, transfer = 0.0, ""
+    return durata, transfer in ("arib-std-b67", "smpte2084")
+
+
+def filtru_hdr(hdr):
+    if not hdr:
+        return ""
+    return ("zscale=t=linear:npl=100,format=gbrpf32le,zscale=p=bt709,"
+            "tonemap=hable:desat=0,zscale=t=bt709:m=bt709:r=tv,format=yuv420p,")
+
+
+def pregateste_poza(sursa: Path, dest: Path) -> Path:
+    img = ImageOps.exif_transpose(Image.open(sursa)).convert("RGB")
+    img = ImageOps.fit(img, (W, H), Image.LANCZOS)
+    img = ImageOps.autocontrast(img, cutoff=0.5)
+    img.save(dest, "JPEG", quality=94)
+    return dest
+
+
+def captura_video(sursa: Path, dest: Path, durata: float, hdr: bool) -> Path:
+    t = min(1.5, max(0.0, durata / 2))
+    ruleaza(["ffmpeg", "-y", "-hide_banner", "-loglevel", "error", "-ss", f"{t:.2f}", "-i", str(sursa),
+             "-frames:v", "1", "-vf",
+             filtru_hdr(hdr) + f"scale={W}:{H}:force_original_aspect_ratio=increase,crop={W}:{H}",
+             "-q:v", "3", str(dest)])
+    return dest
+
+
+def miniatura(sursa: Path, dest: Path) -> Path:
+    im = Image.open(sursa)
+    im.thumbnail((512, 512))
+    im.convert("RGB").save(dest, "JPEG", quality=80)
+    return dest
+
+
+# ---------------------------------------------------------------- planul de montaj
+def plan_durate(n, platforma, ritm):
+    b = SECUNDE_BAZA[platforma]
+    if ritm == "accelerat":
+        d = [b * (1.35 - 0.65 * i / max(1, n - 1)) for i in range(n)]
+    elif ritm == "respiratie":
+        erou = random.choice([n - 1, n // 2])
+        d = [b * (1.8 if i == erou else 0.8) for i in range(n)]
+    elif ritm == "hook_rapid":
+        d = [b * (0.55 if i < 2 else 1.1) for i in range(n)]
+    else:
+        d = [b] * n
+    minim = 0.75 if platforma == "tiktok" else 0.9
+    # mici variații, ca la montajul făcut de mână; rotunjite la cadru întreg
+    return [max(minim, round(x * random.uniform(0.92, 1.08) * FPS) / FPS) for x in d]
+
+
+def plan_tranzitii(n, familie, durate):
+    """Lista de tranziții dintre cadre: (tip, secunde); tip None = tăietură sec."""
+    t = []
+    for i in range(n - 1):
+        maxim = min(durate[i], durate[i + 1]) * 0.4
+        if familie == "taieturi":
+            t.append((None, 0))
+        elif familie == "dizolvari":
+            t.append(("fade", min(maxim, random.uniform(0.4, 0.6))))
+        elif familie == "whip":
+            if i % 2 == 0 or random.random() < 0.4:
+                t.append((random.choice(["hblur", "smoothleft", "smoothup", "slideleft", "zoomin"]), min(maxim, 0.24)))
+            else:
+                t.append((None, 0))
+        else:  # mix_uman: mai ales tăieturi, câte o dizolvare, câte un „flash”
+            t.append((None, 0))
+    if familie == "taieturi" and n > 2 and random.random() < 0.5:
+        k = random.randrange(n - 1)
+        t[k] = ("fade", min(0.35, min(durate[k], durate[k + 1]) * 0.4))
+    if familie == "mix_uman" and n > 1:
+        k = random.randrange(n - 1)
+        t[k] = ("fade", min(0.45, min(durate[k], durate[k + 1]) * 0.4))
+        if n > 2 and random.random() < 0.6:
+            j = random.choice([x for x in range(n - 1) if x != k])
+            t[j] = ("fadewhite", min(0.2, min(durate[j], durate[j + 1]) * 0.4))
+    return [(tip, round(s, 3)) for tip, s in t]
+
+
+def plan_miscari(n, stil):
+    lin = ["push_in", "pull_out"]
+    pan = ["pan_dreapta", "pan_stanga", "tilt_sus", "tilt_jos"]
+    toate = lin + pan + ["drift"]
+    sursa = {"lin": lin + ["drift"], "panoramic": pan + ["push_in"], "mixt": toate}[stil]
+    rez = []
+    for _ in range(n):
+        alegeri = [m for m in sursa if not rez or m != rez[-1]] or sursa
+        rez.append(random.choice(alegeri))
+    return rez
+
+
+def expresii_miscare(miscare, N):
+    """Expresii zoompan. E = ease-in-out, eo = ease-out, ca mișcarea unei camere ținute de un om pe slider."""
+    p_ = f"(on/{N})"
+    E = f"((1-cos(PI*{p_}))/2)"
+    eo = f"(1-pow(1-{p_},2))"
+    cx, cy = "iw/2-(iw/zoom/2)", "ih/2-(ih/zoom/2)"
+    A = round(random.uniform(0.05, 0.10), 3)
+    Z = round(random.uniform(1.10, 1.16), 3)
+    parte = f"(0.12+0.76*{E})"
+    if miscare == "push_in":
+        return f"1+{A}*{eo}", cx, cy
+    if miscare == "pull_out":
+        return f"1+{A}*(1-{eo})", cx, cy
+    if miscare == "pan_dreapta":
+        return f"{Z}", f"(iw-iw/zoom)*{parte}", cy
+    if miscare == "pan_stanga":
+        return f"{Z}", f"(iw-iw/zoom)*(1-{parte})", cy
+    if miscare == "tilt_sus":
+        return f"{Z}", cx, f"(ih-ih/zoom)*(1-{parte})"
+    if miscare == "tilt_jos":
+        return f"{Z}", cx, f"(ih-ih/zoom)*{parte}"
+    return f"1.04+0.03*{p_}", f"iw/2-(iw/zoom/2)+iw*0.012*{E}", cy   # drift
+
+
+def randeaza_segment(cadru, miscare, durata, dest: Path) -> Path:
+    N = max(2, int(round(durata * FPS)))
+    comun = ["-c:v", "libx264", "-preset", "veryfast", "-crf", "16", "-pix_fmt", "yuv420p", "-an"]
+    if cadru["tip"] == "video":
+        src_durata, hdr = cadru["durata"], cadru["hdr"]
+        start = 1.0 if src_durata >= durata + 1.2 else max(0.0, (src_durata - durata) / 2)
+        vf = (filtru_hdr(hdr) + f"scale={W}:{H}:force_original_aspect_ratio=increase,crop={W}:{H},"
+              f"fps={FPS},setsar=1,tpad=stop_mode=clone:stop_duration={durata + 1},format=yuv420p")
+        ruleaza(["ffmpeg", "-y", "-hide_banner", "-loglevel", "error", "-ss", f"{start:.2f}",
+                 "-i", str(cadru["sursa"]), "-vf", vf, "-frames:v", str(N), *comun, str(dest)])
+        return dest
+    z, x, y = expresii_miscare(miscare, N)
+    vf = (f"scale={W * FACTOR_ZOOM}:{H * FACTOR_ZOOM}:flags=lanczos,setsar=1,"
+          f"zoompan=z='{z}':x='{x}':y='{y}':d={N}:s={W}x{H}:fps={FPS},format=yuv420p")
+    ruleaza(["ffmpeg", "-y", "-hide_banner", "-loglevel", "error", "-i", str(cadru["cadru"]),
+             "-vf", vf, "-frames:v", str(N), *comun, str(dest)])
+    return dest
+
+
+# ---------------------------------------------------------------- text
+def font(nume_stil, marime):
+    st = STILURI_TEXT[nume_stil]
+    for nume in st["fonturi"]:
+        for d in DIRECTOARE_FONTURI:
+            cale = d / nume
+            if cale.exists():
+                f = ImageFont.truetype(str(cale), marime)
+                try:
+                    if f.get_variation_axes():
+                        f.set_variation_by_axes([st["greutate"]])
+                except (OSError, AttributeError):
+                    pass
+                return f
+    for cale in FONT_REZERVA:
+        if Path(cale).exists():
+            return ImageFont.truetype(cale, int(marime * 0.85))
+    return ImageFont.load_default(size=marime)
+
+
+def transforma(text, st):
+    if st["litere"] == "mari":
+        return text.upper()
+    if st["litere"] == "mici":
+        return text.lower()
+    return text
+
+
+def latime(text, f, spatiere):
+    """Lățimea unui text; cu spațiere între litere se măsoară literă cu literă, ca la desenare."""
+    if spatiere == 0:
+        return f.getlength(text)
+    cuvinte = text.split(" ")
+    l = sum(sum(f.getlength(c) for c in cuv) + spatiere * max(0, len(cuv) - 1) for cuv in cuvinte)
+    return l + (len(cuvinte) - 1) * (f.getlength(" ") + 2 * spatiere)
+
+
+def rupe_randuri(text, f, spatiere, maxim):
+    cuvinte = text.split()
+    if latime(text, f, spatiere) <= maxim or len(cuvinte) < 2:
+        return [cuvinte]
+    best = None
+    for k in range(1, len(cuvinte)):
+        a, b = " ".join(cuvinte[:k]), " ".join(cuvinte[k:])
+        m = max(latime(a, f, spatiere), latime(b, f, spatiere))
+        if best is None or m < best[0]:
+            best = (m, [cuvinte[:k], cuvinte[k:]])
+    return best[1]
+
+
+def marime_comuna(texte, nume_stil):
+    st = STILURI_TEXT[nume_stil]
+    maxim = W * (0.72 if st["aliniere"] == "centru" else 0.80)
+    marime = st["marime"]
+    while marime > 28:
+        f = font(nume_stil, marime)
+        ok = True
+        for t in texte:
+            randuri = rupe_randuri(transforma(t, st), f, st["spatiere"], maxim)
+            if len(randuri) > 2 or any(latime(" ".join(r), f, st["spatiere"]) > maxim for r in randuri):
+                ok = False
+                break
+        if ok:
+            return marime
+        marime -= 2
+    return marime
+
+
+def zona_luminoasa(cale_cadru: Path, nume_stil) -> bool:
+    """True dacă zona unde stă textul e luminoasă (cer, perete alb) și textul alb s-ar citi greu."""
+    st = STILURI_TEXT[nume_stil]
+    if st.get("cutie"):
+        return False
+    img = Image.open(cale_cadru).convert("L")
+    y = int(H * st["y"])
+    x0, x1 = (int(W * 0.15), int(W * 0.85)) if st["aliniere"] == "centru" else (int(W * 0.06), int(W * 0.75))
+    zona = img.crop((x0, max(0, y - 90), x1, min(H, y + 90)))
+    pixeli = list(zona.getdata())
+    luminosi = sum(1 for v in pixeli if v > 175) / len(pixeli)
+    return luminosi > 0.25 or sum(pixeli) / len(pixeli) > 145
+
+
+def deseneaza_text(text, nume_stil, marime, nr_cuvinte=None, unghi=0.0, umbrire=False):
+    """Desenează textul (sau doar primele nr_cuvinte, la pozițiile finale) pe o imagine transparentă
+    decupată. Întoarce (imagine, x, y) - poziția pe cadrul 1080x1920."""
+    st = STILURI_TEXT[nume_stil]
+    f = font(nume_stil, marime)
+    txt = transforma(text, st)
+    maxim = W * (0.72 if st["aliniere"] == "centru" else 0.80)
+    randuri = rupe_randuri(txt, f, st["spatiere"], maxim)
+    asc, desc = f.getmetrics()
+    inaltime_rand = int((asc + desc) * 1.12)
+    latimi = [latime(" ".join(r), f, st["spatiere"]) for r in randuri]
+    bloc_w, bloc_h = int(max(latimi)), inaltime_rand * len(randuri)
+
+    pad_x, pad_y = (int(marime * 0.55), int(marime * 0.30)) if st.get("cutie") else (
+        (int(marime * 1.7), int(marime * 1.5)) if umbrire else (30, 30))
+    linie_h = 26 if st.get("linie") else 0
+    cw, ch = bloc_w + 2 * pad_x, bloc_h + 2 * pad_y + linie_h
+    strat = Image.new("RGBA", (cw, ch), (0, 0, 0, 0))
+    umbra = Image.new("RGBA", (cw, ch), (0, 0, 0, 0))
+    d, du = ImageDraw.Draw(strat), ImageDraw.Draw(umbra)
+    culoare = st["culoare"] + (255,)
+
+    if st.get("cutie"):
+        d.rounded_rectangle([0, 0, cw - 1, ch - 1], radius=int(marime * 0.45), fill=st["cutie"])
+    if st.get("linie"):
+        d.line([(pad_x, pad_y), (pad_x + 70, pad_y)], fill=culoare, width=3)
+        du.line([(pad_x, pad_y + 2), (pad_x + 70, pad_y + 2)], fill=(0, 0, 0, 140), width=3)
+
+    index = 0
+    for r_i, cuvinte in enumerate(randuri):
+        lw = latimi[r_i]
+        x0 = pad_x + ((bloc_w - lw) / 2 if st["aliniere"] == "centru" else 0)
+        y0 = pad_y + linie_h + r_i * inaltime_rand
+        x = x0
+        sp = st["spatiere"]
+        for c_i, cuv in enumerate(cuvinte):
+            if nr_cuvinte is None or index < nr_cuvinte:
+                if sp == 0:
+                    if st.get("umbra"):
+                        du.text((x + 2, y0 + 3), cuv, font=f, fill=(0, 0, 0, 165))
+                    d.text((x, y0), cuv, font=f, fill=culoare)
+                else:
+                    xc = x
+                    for ch_ in cuv:
+                        if st.get("umbra"):
+                            du.text((xc + 2, y0 + 3), ch_, font=f, fill=(0, 0, 0, 165))
+                        d.text((xc, y0), ch_, font=f, fill=culoare)
+                        xc += f.getlength(ch_) + sp
+            x += latime(cuv, f, sp) + latime(" ", f, 0) + 2 * sp
+            index += 1
+
+    if umbrire:   # un „abur” întunecat, moale, doar în spatele textului
+        abur = Image.new("RGBA", (cw, ch), (0, 0, 0, 0))
+        ImageDraw.Draw(abur).rounded_rectangle(
+            [pad_x - marime * 0.45, pad_y - marime * 0.3, cw - pad_x + marime * 0.45, ch - pad_y + marime * 0.3],
+            radius=int(marime * 0.6), fill=(0, 0, 0, 95))
+        abur = abur.filter(ImageFilter.GaussianBlur(int(marime * 0.38)))
+        strat = Image.alpha_composite(abur, strat)
+    if st.get("umbra"):
+        umbra = umbra.filter(ImageFilter.GaussianBlur(5))
+        img = Image.alpha_composite(umbra, strat)
+    else:
+        img = strat
+    if unghi:
+        img = img.rotate(unghi, resample=Image.BICUBIC, expand=True)
+
+    if st["aliniere"] == "centru":
+        x_pos = (W - img.width) // 2
+    else:
+        x_pos = int(W * 0.08) - pad_x
+    y_pos = int(H * st["y"] - img.height / 2)
+    return img, x_pos, y_pos
+
+
+# ---------------------------------------------------------------- card final
+def card_final(ultimul_cadru: Path, nume_stil, dest: Path) -> Path:
+    img = Image.open(ultimul_cadru).convert("RGB").filter(ImageFilter.GaussianBlur(22))
+    img = Image.blend(img, Image.new("RGB", img.size, (0, 0, 0)), 0.55)
+    nume = p.SETARI.get("nume_cabana", "").strip() or "Cabana"
+    st_nume = nume_stil if nume_stil != "cutie_tiktok" else "serif_elegant"
+    t1, x1, y1 = deseneaza_text(nume, st_nume, int(STILURI_TEXT[st_nume]["marime"] * 1.25))
+    img.paste(t1, (x1, int(H * 0.46 - t1.height / 2)), t1)
+    t2, x2, _ = deseneaza_text("rezervări · link în bio", "minimal", 44)
+    img.paste(t2, ((W - t2.width) // 2, int(H * 0.46 + t1.height / 2 + 10)), t2)
+    img.save(dest, "JPEG", quality=94)
+    return dest
+
+
+# ---------------------------------------------------------------- montaj
 def alege_muzica():
     if not MUZICA.exists():
         return None
@@ -286,107 +734,136 @@ def alege_muzica():
     return random.choice(piese) if piese else None
 
 
-def cadru(sursa: Path, dest: Path) -> Path:
-    img = ImageOps.exif_transpose(Image.open(sursa)).convert("RGB")
-    img = ImageOps.fit(img, (W, H), Image.LANCZOS)
-    img = ImageOps.autocontrast(img, cutoff=1)
-    img = ImageEnhance.Brightness(img).enhance(1.03)
-    img = ImageEnhance.Contrast(img).enhance(1.05)
-    img = ImageEnhance.Color(img).enhance(1.10)
-    r, g, b = img.split()
-    r = r.point(lambda v: min(255, int(v * 1.04)))
-    b = b.point(lambda v: int(v * 0.96))
-    img = Image.merge("RGB", (r, g, b))
-    img.save(dest, "JPEG", quality=92)
-    return dest
+def monteaza(cadre, texte, reteta, platforma, iesire: Path, prefix: str):
+    """Construiește clipul după rețetă. Întoarce (cale, durata)."""
+    cadre = list(cadre)
+    texte = list(texte)
+    miscari = plan_miscari(len(cadre), reteta["miscare"])
+    durate = plan_durate(len(cadre), platforma, reteta["ritm"])
 
+    if reteta["final"] == "card":
+        card = card_final(cadre[-1]["cadru"], reteta["text"], LUCRU / f"{prefix}_card.jpg")
+        cadre.append({"tip": "poza", "cadru": card})
+        texte.append("")
+        miscari.append("push_in")
+        durate.append(1.6 if platforma == "instagram" else 1.3)
+    elif reteta["final"] == "ultimul_cadru":
+        durate[-1] += 0.6
 
-def font(marime):
-    for f in FONTURI:
-        if Path(f).exists():
-            return ImageFont.truetype(f, marime)
-    return ImageFont.load_default(size=marime)
-
-
-def marime_comuna(texte):
-    marime = 72
-    while marime > 30:
-        f = font(marime)
-        if all(
-            (lambda bb: bb[2] - bb[0])(ImageDraw.Draw(Image.new("RGB", (1, 1))).textbbox((0, 0), t, font=f))
-            <= W * 0.74
-            for t in texte
-        ):
-            break
-        marime -= 2
-    return marime
-
-
-def deseneaza_text(text: str, marime: int, dest: Path) -> Path:
-    f = font(marime)
-    l, t, r_, b_ = ImageDraw.Draw(Image.new("RGB", (1, 1))).textbbox((0, 0), text, font=f)
-    strat = Image.new("RGBA", (W, H), (0, 0, 0, 0))
-    d = ImageDraw.Draw(strat)
-    x = (W - (r_ - l)) / 2
-    y = H * 0.50 - (b_ - t) / 2 - t
-    d.text((x + 3, y + 3), text, font=f, fill=(0, 0, 0, 170))
-    d.text((x, y), text, font=f, fill=CULOARE_TEXT)
-    strat.save(dest, "PNG")
-    return dest
-
-
-# ---------------------------------------------------------------- video
-def construieste_video(cadre, muzica, texte, secunde_cadru, secunde_text, iesire: Path) -> Path:
     n = len(cadre)
-    durata = round(n * secunde_cadru, 2)
-    cadri = int(secunde_cadru * FPS)
+    tranzitii = plan_tranzitii(n, reteta["tranzitii"], durate)
+    if reteta["final"] == "card":
+        tranzitii[-1] = (random.choice(["fadeblack", "fade"]), 0.45)
+    # durata totală între limitele platformei (tranzițiile suprapun cadrele și scurtează clipul)
+    minim, maxim = DURATA_TOTALA[platforma]
+    total_estimat = sum(durate) - sum(t for _, t in tranzitii)
+    if total_estimat < minim or total_estimat > maxim:
+        tinta = minim if total_estimat < minim else maxim
+        f = (tinta + sum(t for _, t in tranzitii)) / sum(durate)
+        durate = [round(d * f * FPS) / FPS for d in durate]
+
+    segmente = [randeaza_segment(c, m, d, LUCRU / f"{prefix}_seg{i}.mp4")
+                for i, (c, m, d) in enumerate(zip(cadre, miscari, durate))]
+
+    # momentul la care începe fiecare cadru pe linia de timp finală
+    starturi, t = [], 0.0
+    for i in range(n):
+        starturi.append(t)
+        t += durate[i] - (tranzitii[i][1] if i < n - 1 else 0)
+    total = round(t, 3)
 
     cmd = ["ffmpeg", "-y", "-hide_banner", "-loglevel", "error"]
-    for c in cadre:
-        cmd += ["-framerate", str(FPS), "-loop", "1", "-t", str(secunde_cadru), "-i", str(c)]
-    for t in texte:
-        cmd += ["-framerate", str(FPS), "-loop", "1", "-t", str(durata), "-i", str(t)]
+    for s in segmente:
+        cmd += ["-i", str(s)]
+    filtre = [f"[{i}:v]fps={FPS},settb=1/{FPS},format=yuv420p,setsar=1[s{i}]" for i in range(n)]
 
-    filtre = []
-    for i in range(n):
-        filtre.append(
-            f"[{i}:v]trim=end_frame=1,setpts=PTS-STARTPTS,"
-            f"scale={W * FACTOR_ZOOM}:{H * FACTOR_ZOOM},setsar=1,"
-            f"zoompan=z='min(zoom+{ZOOM_PAS},{ZOOM_MAX})':d={cadri}"
-            f":x='iw/2-(iw/zoom/2)':y='ih/2-(ih/zoom/2)'"
-            f":s={W}x{H}:fps={FPS},format=yuv420p[v{i}]"
-        )
-    filtre.append("".join(f"[v{i}]" for i in range(n)) + f"concat=n={n}:v=1:a=0[base]")
+    acum, lung = "s0", durate[0]
+    for i in range(1, n):
+        tip, T = tranzitii[i - 1]
+        iesit = f"x{i}"
+        if tip:
+            filtre.append(f"[{acum}][s{i}]xfade=transition={tip}:duration={T}:offset={lung - T:.3f},settb=1/{FPS}[{iesit}]")
+            lung += durate[i] - T
+        else:
+            filtre.append(f"[{acum}][s{i}]concat=n=2:v=1:a=0,settb=1/{FPS}[{iesit}]")
+            lung += durate[i]
+        acum = iesit
 
-    ultimul = "base"
-    K = len(texte)
-    L = durata / K  # fiecare text are „cardul” lui, cu o pauză scurtă între ele
-    for k in range(K):
-        start = round(k * L + 0.15, 2)
-        end = round((k + 1) * L - 0.15, 2)
-        filtre.append(
-            f"[{n + k}:v]format=rgba,"
-            f"fade=t=in:st={start}:d=0.25:alpha=1,"
-            f"fade=t=out:st={end - 0.25:.2f}:d=0.25:alpha=1[t{k}]"
-        )
-        filtre.append(f"[{ultimul}][t{k}]overlay=0:0[o{k}]")
+    culoare = CULORI[reteta["culoare"]]
+    extra = ""
+    if reteta["culoare"] in CULORI_CU_VINIETA:
+        extra += ",vignette=angle=PI/5"
+    if reteta["culoare"] in CULORI_CU_GRANULATIE:
+        extra += f",noise=alls={CULORI_CU_GRANULATIE[reteta['culoare']]}:allf=t"
+    intrare = ",fade=t=in:st=0:d=0.3" if random.random() < 0.5 else ""
+    filtre.append(f"[{acum}]{culoare}{extra}{intrare},fade=t=out:st={total - 0.45:.3f}:d=0.45,format=yuv420p[g]")
+
+    # textele: fiecare stă doar pe cadrul lui
+    ultimul = "g"
+    idx = n
+    marime = marime_comuna([x for x in texte if x], reteta["text"]) if any(texte) else 60
+    rotiri = STILURI_TEXT[reteta["text"]].get("rotire")
+    straturi = []
+    for i, text in enumerate(texte):
+        if not text:
+            continue
+        intrare_t = tranzitii[i - 1][1] if i > 0 else 0
+        iesire_t = tranzitii[i][1] if i < n - 1 else 0
+        a = starturi[i] + intrare_t * 0.5 + 0.12
+        b = starturi[i] + durate[i] - iesire_t * 0.5 - 0.08
+        if b - a < 0.5:
+            continue
+        luminos = zona_luminoasa(cadre[i]["cadru"], reteta["text"])
+        unghi = round(random.uniform(-4, 2), 1) if rotiri else 0
+        if reteta["animatie"] == "cuvinte" and len(text.split()) > 1:
+            k = len(text.split())
+            pas = min(0.28, (b - a) * 0.45 / k)
+            for j in range(1, k + 1):
+                img, x, y = deseneaza_text(text, reteta["text"], marime, nr_cuvinte=j, unghi=unghi,
+                                           umbrire=luminos)
+                s = a + (j - 1) * pas
+                e = a + j * pas if j < k else b
+                straturi.append((img, x, y, s, e, j == 1, j == k, "fix"))
+        else:
+            img, x, y = deseneaza_text(text, reteta["text"], marime, unghi=unghi, umbrire=luminos)
+            straturi.append((img, x, y, a, b, True, True, reteta["animatie"]))
+
+    for k, (img, x, y, s, e, fade_in, fade_out, anim) in enumerate(straturi):
+        cale = LUCRU / f"{prefix}_text{k}.png"
+        img.save(cale)
+        cmd += ["-loop", "1", "-framerate", str(FPS), "-t", f"{total:.3f}", "-i", str(cale)]
+        f_ = ["format=rgba"]
+        df = round(min(0.3, max(0.12, (e - s) / 4)), 3) if (fade_in and fade_out) else 0.25
+        if fade_in:
+            f_.append(f"fade=t=in:st={s:.3f}:d={df}:alpha=1")
+        if fade_out:
+            f_.append(f"fade=t=out:st={e - df:.3f}:d={df}:alpha=1")
+        filtre.append(f"[{idx}:v]{','.join(f_)}[t{k}]")
+        if anim == "alunecare":
+            y_expr = f"{y}+if(lt(t,{s:.3f}+0.5),36*pow(1-max(0,t-{s:.3f})/0.5,2),0)"
+        else:
+            y_expr = str(y)
+        filtre.append(f"[{ultimul}][t{k}]overlay=x={x}:y='{y_expr}':eval=frame:"
+                      f"enable='between(t,{s:.3f},{e:.3f})'[o{k}]")
         ultimul = f"o{k}"
+        idx += 1
 
     harti = ["-map", f"[{ultimul}]"]
     audio = []
+    muzica = alege_muzica()
     if muzica:
-        idx = n + K
         cmd += ["-stream_loop", "-1", "-i", str(muzica)]
-        filtre.append(f"[{idx}:a]atrim=0:{durata},afade=t=out:st={durata - 1.5:.2f}:d=1.5[a]")
+        filtre.append(f"[{idx}:a]atrim=0:{total:.3f},afade=t=in:st=0:d=0.3,"
+                      f"afade=t=out:st={total - 1.2:.3f}:d=1.2[a]")
         harti += ["-map", "[a]"]
-        audio = ["-c:a", "aac", "-b:a", "128k"]
+        audio = ["-c:a", "aac", "-b:a", "160k"]
 
     cmd += ["-filter_complex", ";".join(filtre), *harti,
-            "-c:v", "libx264", "-preset", "medium", "-crf", "23",
-            "-pix_fmt", "yuv420p", "-r", str(FPS), "-t", str(durata),
+            "-c:v", "libx264", "-preset", "medium", "-crf", "20",
+            "-pix_fmt", "yuv420p", "-r", str(FPS), "-t", f"{total:.3f}",
             "-movflags", "+faststart", *audio, str(iesire)]
-    subprocess.run(cmd, check=True)
-    return iesire
+    ruleaza(cmd)
+    return iesire, total, miscari, tranzitii
 
 
 # ---------------------------------------------------------------- Telegram
@@ -443,24 +920,41 @@ def publica_reel(url_video, descriere):
 
 
 # ---------------------------------------------------------------- program
-def produ_varianta(stil, cadre, mici, note, stamp):
-    """Creează un clip și descrierea lui pentru un stil (instagram sau tiktok).
-    Fiecare poză are textul ei, care apare doar pe cardul acelei poze."""
-    par = STILURI[stil]
-    texte = texte_pe_poze(mici, " ".join(note), stil)
+def produ_varianta(platforma, cadre, note, stamp, reteta):
+    texte = texte_pe_cadre(cadre, " ".join(note), platforma, reteta)
     cu_text = [t for t in texte if t]
-    descriere = descriere_reel(" ".join(note), cu_text, stil)
-    marime = marime_comuna(cu_text) if cu_text else 60
-    imagini_text = []
-    for k, t in enumerate(texte):
-        imagini_text.append(deseneaza_text(t, marime, LUCRU / f"{stil}_text_{k}.png"))
-    video = construieste_video(cadre, alege_muzica(), imagini_text,
-                               par["secunde_cadru"], par["secunde_text"],
-                               LUCRU / f"{stamp}_{par['sufix']}.mp4")
-    log(f"\n----- {par['eticheta']} -----\n{descriere}\n")
-    log("Texte pe poze: " + " | ".join(f"{i + 1}: {t or '-'}" for i, t in enumerate(texte)))
-    log(f"Clip creat: {video.name}")
-    return video, descriere
+    descriere = descriere_reel(" ".join(note), cu_text, platforma, reteta["concept"])
+    sufix = "reel" if platforma == "instagram" else "tiktok"
+    video, total, miscari, tranzitii = monteaza(
+        cadre, texte, reteta, platforma, LUCRU / f"{stamp}_{sufix}.mp4", prefix=platforma)
+    reteta = {**reteta, "texte": cu_text}
+
+    log(f"\n===== {ETICHETE[platforma]} =====")
+    log("Rețetă: " + ", ".join(f"{k}={v}" for k, v in reteta.items() if k != "texte"))
+    log("Mișcări: " + ", ".join(miscari))
+    log("Tranziții: " + ", ".join(t or "tăietură" for t, _ in tranzitii))
+    log("Texte pe cadre: " + " | ".join(f"{i + 1}: {t or '-'}" for i, t in enumerate(texte)))
+    log(f"----- DESCRIERE -----\n{descriere}\n---------------------")
+    log(f"Clip creat: {video.name} ({total:.1f} s)")
+    return video, descriere, reteta
+
+
+def pregateste_candidati(candidati_drive, drive):
+    rez = []
+    for i, f in enumerate(candidati_drive):
+        src = drive.descarca(f["id"], LUCRU / f"orig_{i}_{f['name']}".replace("/", "_"))
+        if Path(f["name"]).suffix.lower() in EXT_VIDEO:
+            durata, hdr = info_video(src)
+            if durata < 1.0:
+                log(f"! Clipul {f['name']} e prea scurt, îl sar.")
+                continue
+            c = captura_video(src, LUCRU / f"cadru_{i}.jpg", durata, hdr)
+            rez.append({"f": f, "tip": "video", "sursa": src, "cadru": c, "durata": durata, "hdr": hdr})
+        else:
+            c = pregateste_poza(src, LUCRU / f"cadru_{i}.jpg")
+            rez.append({"f": f, "tip": "poza", "cadru": c})
+        rez[-1]["mic"] = miniatura(c, LUCRU / f"mic_{i}.jpg")
+    return rez
 
 
 def main():
@@ -471,53 +965,43 @@ def main():
     id_postate = drive.subfolder(principal, p.FOLDER_POSTATE)
 
     fisiere = drive.listeaza(id_reels)
-    poze = [f for f in fisiere if Path(f["name"]).suffix.lower() in p.EXTENSII]
-    if len(poze) < MIN_POZE:
-        log(f"Sunt mai puțin de {MIN_POZE} poze în „{FOLDER_REELS}”. Nu fac clipul acum.")
+    media = [f for f in fisiere if Path(f["name"]).suffix.lower() in p.EXTENSII | EXT_VIDEO]
+    if len(media) < MIN_CADRE:
+        log(f"Sunt mai puțin de {MIN_CADRE} poze sau clipuri în „{FOLDER_REELS}”. Nu fac clipul acum.")
         return
-    candidati_drive = random.sample(poze, min(len(poze), MAX_CANDIDATI))
-
     LUCRU.mkdir(exist_ok=True)
-    cadre_cand, mici = [], []
-    for i, f in enumerate(candidati_drive):
-        src = drive.descarca(f["id"], LUCRU / f"orig_{i}_{f['name']}".replace("/", "_"))
-        c = cadru(src, LUCRU / f"cadru_{i}.jpg")
-        cadre_cand.append((f, c))
-        m = LUCRU / f"mic_{i}.jpg"
-        im = Image.open(c)
-        im.thumbnail((512, 512))
-        im.save(m, "JPEG", quality=80)
-        mici.append(m)
+    candidati = pregateste_candidati(random.sample(media, min(len(media), MAX_CANDIDATI)), drive)
+    if len(candidati) < MIN_CADRE:
+        log("Nu sunt destule cadre utilizabile. Nu fac clipul acum.")
+        return
 
-    alese_perechi = alege_pozele_ai(cadre_cand, mici)
-    alese = [f for f, _ in alese_perechi]
-    cadre = [c for _, c in alese_perechi]
-    log("Poze alese: " + ", ".join(f["name"] for f in alese))
+    reteta_ig = alege_reteta("instagram")
+    cadre = alege_cadrele_ai(candidati, reteta_ig)
+    alese = [c["f"] for c in cadre]
+    log("Poze și clipuri alese: " + ", ".join(f["name"] for f in alese))
     note = [x for x in (p.nota_pentru(f, fisiere, drive) for f in alese) if x]
     stamp = datetime.datetime.now().strftime("%Y-%m-%d_%H%M")
 
-    mici_alese = []
-    for i, c in enumerate(cadre):
-        m = LUCRU / f"ales_{i}.jpg"
-        im = Image.open(c)
-        im.thumbnail((512, 512))
-        im.save(m, "JPEG", quality=80)
-        mici_alese.append(m)
-
     variante = []
-    video, descriere = produ_varianta("instagram", cadre, mici_alese, note, stamp)
+    video, descriere, reteta_ig = produ_varianta("instagram", cadre, note, stamp, reteta_ig)
     variante.append(("instagram", video, descriere))
+    retete = {"instagram": reteta_ig}
     if stil_tiktok_activ():
-        video_tt, descriere_tt = produ_varianta("tiktok", cadre, mici_alese, note, stamp)
+        reteta_tt = alege_reteta("tiktok", alte_retete=[reteta_ig])
+        reteta_tt["ordine"] = reteta_ig["ordine"]   # aceleași cadre, aceeași ordine
+        video_tt, descriere_tt, reteta_tt = produ_varianta("tiktok", cadre, note, stamp, reteta_tt)
         variante.append(("tiktok", video_tt, descriere_tt))
+        retete["tiktok"] = reteta_tt
 
     if p.DOAR_TEST:
         log("Mod TEST: nu s-a salvat și nu s-a trimis nimic.")
         return
 
+    salveaza_stiluri(retete)
+
     if mod == "telegram":
-        for stil, v, d in variante:
-            trimite_pe_telegram(v, d, STILURI[stil]["eticheta"])
+        for platforma, v, d in variante:
+            trimite_pe_telegram(v, d, ETICHETE[platforma])
         for f in alese:
             try:
                 drive.muta(f["id"], id_reels, id_postate)
