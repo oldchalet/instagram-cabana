@@ -32,6 +32,19 @@ jobs:
           sudo apt-get install -y ffmpeg
           ffmpeg -version | head -1
 
+      - name: Descărcare fonturi (Google Fonts, licență liberă)
+        run: |
+          mkdir -p ~/fonturi && cd ~/fonturi
+          B=https://raw.githubusercontent.com/google/fonts/main/ofl
+          for f in "playfairdisplay/PlayfairDisplay-Italic%5Bwght%5D.ttf" "dmserifdisplay/DMSerifDisplay-Italic.ttf" \
+                   "montserrat/Montserrat%5Bwght%5D.ttf" "caveat/Caveat%5Bwght%5D.ttf" \
+                   "poppins/Poppins-SemiBold.ttf" "poppins/Poppins-Light.ttf" \
+                   "bebasneue/BebasNeue-Regular.ttf" "oswald/Oswald%5Bwght%5D.ttf"; do
+            nume=$(basename "$f" | sed 's/%5B/[/; s/%5D/]/')
+            curl -fsSL "$B/$f" -o "$nume" || echo "Nu am putut descărca $nume (se folosește fontul de rezervă)"
+          done
+          ls ~/fonturi
+
       - name: Instalare dependențe Python
         run: pip install -r requirements.txt
 
