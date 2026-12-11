@@ -35,5 +35,37 @@
     "18:30 — grătarul, apoi apusul"
    ]
   }
+ },
+ {
+  "data": "2026-12-11T15:26",
+  "instagram": {
+   "concept": "minimal",
+   "ritm": "accelerat",
+   "tranzitii": "mix_uman",
+   "miscare": "panoramic",
+   "culoare": "seara_calda",
+   "text": "scris_mana",
+   "animatie": "alunecare",
+   "ordine": "clasic",
+   "final": "fara",
+   "texte": []
+  },
+  "tiktok": {
+   "concept": "pov",
+   "ritm": "constant",
+   "tranzitii": "whip",
+   "miscare": "mixt",
+   "culoare": "film_moale",
+   "text": "serif_elegant",
+   "animatie": "fade",
+   "ordine": "clasic",
+   "final": "card",
+   "texte": [
+    "POV: ai găsit cabana din poveștile tale",
+    "tu, cu grinzile și lemnul cald",
+    "Geamurile alea mari, dealul de dincolo",
+    "POV: dimineața pe terasă, pe îndelete"
+   ]
+  }
  }
 ]
