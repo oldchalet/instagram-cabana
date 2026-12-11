@@ -91,7 +91,7 @@ CULORI = {
     "seara_calda": "colorbalance=rm=0.06:gm=0.02:bm=-0.06:rh=0.04:bh=-0.05,"
                    "eq=contrast=1.04:saturation=1.0:gamma=0.97",
 }
-CULORI_CU_GRANULATIE = {"film_moale": 7, "cinematic": 5, "seara_calda": 4}
+CULORI_CU_GRANULATIE = {"film_moale": 5, "cinematic": 4, "seara_calda": 3}
 CULORI_CU_VINIETA = {"cinematic", "seara_calda", "film_moale"}
 
 STILURI_TEXT = {
@@ -633,9 +633,11 @@ def zona_luminoasa(cale_cadru: Path, nume_stil) -> bool:
     y = int(H * st["y"])
     x0, x1 = (int(W * 0.15), int(W * 0.85)) if st["aliniere"] == "centru" else (int(W * 0.06), int(W * 0.75))
     zona = img.crop((x0, max(0, y - 90), x1, min(H, y + 90)))
-    pixeli = list(zona.getdata())
-    luminosi = sum(1 for v in pixeli if v > 175) / len(pixeli)
-    return luminosi > 0.25 or sum(pixeli) / len(pixeli) > 145
+    hist = zona.histogram()            # 256 valori: câți pixeli au fiecare nivel de luminozitate
+    total = sum(hist)
+    luminosi = sum(hist[176:]) / total
+    medie = sum(i * n for i, n in enumerate(hist)) / total
+    return luminosi > 0.25 or medie > 145
 
 
 def deseneaza_text(text, nume_stil, marime, nr_cuvinte=None, unghi=0.0, umbrire=False):
@@ -859,7 +861,8 @@ def monteaza(cadre, texte, reteta, platforma, iesire: Path, prefix: str):
         audio = ["-c:a", "aac", "-b:a", "160k"]
 
     cmd += ["-filter_complex", ";".join(filtre), *harti,
-            "-c:v", "libx264", "-preset", "medium", "-crf", "20",
+            "-c:v", "libx264", "-preset", "medium", "-crf", "21",
+            "-maxrate", "9M", "-bufsize", "18M",
             "-pix_fmt", "yuv420p", "-r", str(FPS), "-t", f"{total:.3f}",
             "-movflags", "+faststart", *audio, str(iesire)]
     ruleaza(cmd)
@@ -883,8 +886,28 @@ def telegram_trimite(metoda, date=None, fisiere=None):
     return r.json()
 
 
+LIMITA_TELEGRAM_MB = 45   # Telegram acceptă maximum 50 MB de la boți
+
+
+def micsoreaza_pentru_telegram(video: Path) -> Path:
+    """Dacă clipul trece de limită, îl recomprimă la un bitrate calculat ca să încapă."""
+    mb = video.stat().st_size / 1_000_000
+    if mb <= LIMITA_TELEGRAM_MB:
+        return video
+    durata, _ = info_video(video)
+    kbps = int(LIMITA_TELEGRAM_MB * 8000 * 0.9 / max(durata, 1)) - 192
+    log(f"! Clipul are {mb:.0f} MB, îl recomprim la ~{kbps} kbps ca să încapă pe Telegram.")
+    mic = video.with_name(video.stem + "_tg.mp4")
+    ruleaza(["ffmpeg", "-y", "-hide_banner", "-loglevel", "error", "-i", str(video),
+             "-c:v", "libx264", "-preset", "medium", "-b:v", f"{kbps}k",
+             "-maxrate", f"{kbps}k", "-bufsize", f"{kbps * 2}k", "-pix_fmt", "yuv420p",
+             "-c:a", "aac", "-b:a", "160k", "-movflags", "+faststart", str(mic)])
+    return mic
+
+
 def trimite_pe_telegram(video: Path, descriere: str, eticheta: str):
     chat = os.environ["TELEGRAM_CHAT_ID"].strip()
+    video = micsoreaza_pentru_telegram(video)
     text, hashtaguri = split_descriere(descriere)
     telegram_trimite("sendMessage", {"chat_id": chat, "text": f"— {eticheta} —"})
     with video.open("rb") as f:
