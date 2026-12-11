@@ -1,0 +1,39 @@
+[
+ {
+  "data": "2026-12-11T05:46",
+  "instagram": {
+   "concept": "intrebare",
+   "ritm": "respiratie",
+   "tranzitii": "dizolvari",
+   "miscare": "lin",
+   "culoare": "natural_clar",
+   "text": "condensat",
+   "animatie": "cuvinte",
+   "ordine": "interior_intai",
+   "final": "card",
+   "texte": [
+    "Când ai plecat ultima oară din oraș?",
+    "Cafeaua se face aici",
+    "Masa mare, cu priveliște",
+    "Seara, focul și dealurile"
+   ]
+  },
+  "tiktok": {
+   "concept": "ora",
+   "ritm": "hook_rapid",
+   "tranzitii": "taieturi",
+   "miscare": "panoramic",
+   "culoare": "auriu_cald",
+   "text": "cutie_tiktok",
+   "animatie": "alunecare",
+   "ordine": "interior_intai",
+   "final": "fara",
+   "texte": [
+    "POV: 09:15, cafeaua sub grinzi",
+    "11:30 — dealurile intră la masă",
+    "14:30 — siesta cu soare",
+    "18:30 — grătarul, apoi apusul"
+   ]
+  }
+ }
+]
