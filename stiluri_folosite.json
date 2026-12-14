@@ -67,5 +67,42 @@
     "POV: dimineața pe terasă, pe îndelete"
    ]
   }
+ },
+ {
+  "data": "2026-12-14T15:48",
+  "instagram": {
+   "concept": "poetic",
+   "ritm": "hook_rapid",
+   "tranzitii": "taieturi",
+   "miscare": "mixt",
+   "culoare": "auriu_cald",
+   "text": "minimal",
+   "animatie": "fade",
+   "ordine": "zi_spre_seara",
+   "final": "ultimul_cadru",
+   "texte": [
+    "Aici dimineața nu se grăbește",
+    "Încă zece minute în pat",
+    "Grinzile țin și liniștea",
+    "Ușa e deschisă, vino și tu"
+   ]
+  },
+  "tiktok": {
+   "concept": "intrebare",
+   "ritm": "accelerat",
+   "tranzitii": "mix_uman",
+   "miscare": "lin",
+   "culoare": "cinematic",
+   "text": "scris_mana",
+   "animatie": "cuvinte",
+   "ordine": "zi_spre_seara",
+   "final": "card",
+   "texte": [
+    "Când ai dormit ultima oară fără zgomot de oraș?",
+    "Te trezești cu soarele pe pat",
+    "Scara asta o urci încet, nu grăbit",
+    "Așa se vede cabana de sus"
+   ]
+  }
  }
 ]
