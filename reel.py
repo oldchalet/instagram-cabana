@@ -111,12 +111,12 @@ STILURI_TEXT = {
                       culoare=(255, 255, 255), litere="mari", spatiere=3, aliniere="centru", y=0.47, umbra=True),
 }
 ANIMATII = ["fade", "alunecare", "cuvinte"]
-ORDINI = {
-    "clasic": "întâi un exterior sau o priveliște, apoi interior, apoi detalii, iar la final o imagine de atmosferă",
-    "dezvaluire": "începe cu un detaliu de aproape (o textură, o cană, o lumină), apoi deschide spre interior, "
-                  "iar exteriorul cabanei apare abia la final, ca o dezvăluire",
-    "interior_intai": "începe dinăuntru (living, șemineu, dormitor), apoi ieși spre terasă și natură",
-    "zi_spre_seara": "ordonează după lumină: de la lumina zilei spre lumina caldă de seară",
+ORDINI = {   # ordinea cadrelor de DUPĂ cadrul de deschidere
+    "clasic": "exterior sau priveliște, apoi interior, apoi detalii, iar la final o imagine de atmosferă",
+    "dezvaluire": "un detaliu de aproape (o textură, o cană, o lumină), apoi interiorul, "
+                  "iar la final o imagine largă, ca o dezvăluire",
+    "interior_intai": "dinăuntru (living, șemineu, dormitor), apoi spre terasă și natură",
+    "zi_spre_seara": "după lumină: de la lumina zilei spre lumina caldă de seară",
 }
 FINALURI = ["card", "ultimul_cadru", "fara"]
 
@@ -244,14 +244,34 @@ def json_din_text(raspuns):
         return None
 
 
+def scor_vizual(cale: Path) -> float:
+    """Cât de atrăgător e un cadru la prima vedere: culoare, contrast, claritate, expunere corectă."""
+    from PIL import ImageStat
+    im = Image.open(cale).convert("RGB")
+    hsv = im.convert("HSV")
+    saturatie = ImageStat.Stat(hsv).mean[1] / 255
+    gri = im.convert("L")
+    st = ImageStat.Stat(gri)
+    contrast = st.stddev[0] / 128
+    claritate = ImageStat.Stat(gri.filter(ImageFilter.FIND_EDGES)).mean[0] / 40
+    expunere = 1 - abs(st.mean[0] - 125) / 125          # penalizează pozele prea întunecate sau arse
+    return 0.35 * saturatie + 0.3 * contrast + 0.15 * min(claritate, 1) + 0.2 * expunere
+
+
 def alege_cadrele_ai(candidati, reteta):
-    """AI-ul alege și ordonează 4-6 cadre (poze sau clipuri), după ordinea din rețetă."""
+    """AI-ul alege 5 cadre. Primul e cadrul de deschidere: cel mai frumos, care oprește scroll-ul."""
     text = (
         f"Ai {len(candidati)} cadre (poze sau capturi din clipuri video) pentru un Reel al unei cabane A-frame. "
         "Alege exact 5 (sau toate, dacă sunt mai puține de 5): bine luminate, clare, atractive, fără cadre aproape identice. "
-        "Dacă există clipuri video, include cel puțin unul. "
-        f"Ordinea dorită: {ORDINI[reteta['ordine']]}. "
-        'Răspunde DOAR cu JSON, fără alt text: {"ordine": [numerele cadrelor în ordinea aleasă, începând cu 1]}'
+        "Dacă există clipuri video, include cel puțin unul.\n"
+        "REGULA CEA MAI IMPORTANTĂ: primul cadru e cel care apare primul pe ecran și decide dacă omul "
+        "rămâne să vadă restul. Alege pentru el cadrul CEL MAI SPECTACULOS VIZUAL: lumină frumoasă "
+        "(apus, ora de aur, lumini calde aprinse seara), cabana A-frame văzută întreagă, o priveliște largă "
+        "sau șemineul aprins. Compoziție clară, cu un subiect evident, care arată bine și pe ecranul mic al telefonului. "
+        "NU alege pentru deschidere un detaliu banal, o cameră goală, o poză întunecată sau neclară.\n"
+        f"După el, ordonează celelalte cadre astfel: {ORDINI[reteta['ordine']]}.\n"
+        'Răspunde DOAR cu JSON, fără alt text: {"deschidere": numărul cadrului de deschidere, '
+        '"motiv": "de ce acesta, în câteva cuvinte", "ordine": [numerele celor 5 cadre, primul fiind cel de deschidere]}'
     )
     continut = []
     for i, c in enumerate(candidati, 1):
@@ -262,18 +282,29 @@ def alege_cadrele_ai(candidati, reteta):
 
     date = json_din_text(ai(continut))
     try:
+        numere = [int(n) - 1 for n in date["ordine"]]
+        try:
+            deschidere = int(date.get("deschidere")) - 1
+            if 0 <= deschidere < len(candidati):
+                numere = [deschidere] + [n for n in numere if n != deschidere]
+        except (TypeError, ValueError):
+            pass
         ordine, vazute = [], set()
-        for n in date["ordine"]:
-            n = int(n) - 1
+        for n in numere:
             if 0 <= n < len(candidati) and n not in vazute:
                 vazute.add(n)
                 ordine.append(candidati[n])
         if len(ordine) >= MIN_CADRE:
+            if date.get("motiv"):
+                log(f"Cadru de deschidere: {ordine[0]['f']['name']} ({date['motiv']})")
             return ordine[:MAX_CADRE]
     except (TypeError, ValueError, KeyError):
         pass
-    log("! AI-ul nu a ales cadrele, aleg la întâmplare.")
-    return candidati[:MAX_CADRE]
+    log("! AI-ul nu a ales cadrele. Pun primul cadrul cu cel mai bun scor vizual, restul la întâmplare.")
+    sortate = sorted(candidati, key=lambda c: scor_vizual(c["mic"]), reverse=True)
+    rest = sortate[1:MAX_CADRE]
+    random.shuffle(rest)
+    return [sortate[0]] + rest
 
 
 def texte_recente(n=3):
@@ -301,8 +332,9 @@ def texte_pe_cadre(cadre, note_text, platforma, reteta):
         "Lasă 1 sau 2 cadre fără text (\"\"), acolo unde imaginea spune totul singură. Primul cadru are mereu text.",
         "Fără ghilimele, fără emoji, fără punct final. Poți folosi „…” sau „—” dacă se potrivește.",
     ]
-    if platforma == "tiktok":
-        reguli.append("Primul text e un HOOK care oprește scroll-ul (întrebare, provocare sau POV).")
+    reguli.append("Primul text (pe cadrul de deschidere) e un HOOK care îl face pe om curios să vadă restul: "
+                  "o întrebare, o promisiune sau un POV, legat de ce se vede. Scurt, maximum 6 cuvinte, "
+                  "fără „bine ai venit” și fără numele cabanei.")
     if reteta["final"] == "ultimul_cadru":
         reguli.append("Textul de pe ULTIMUL cadru e o invitație scurtă și caldă la rezervare.")
     recente = texte_recente()
@@ -437,7 +469,7 @@ def filtru_hdr(hdr):
 def pregateste_poza(sursa: Path, dest: Path) -> Path:
     img = ImageOps.exif_transpose(Image.open(sursa)).convert("RGB")
     img = ImageOps.fit(img, (W, H), Image.LANCZOS)
-    img = ImageOps.autocontrast(img, cutoff=0.5)
+    img = ImageOps.autocontrast(img, cutoff=0.5, preserve_tone=True)   # doar luminozitatea, culorile rămân
     img.save(dest, "JPEG", quality=94)
     return dest
 
@@ -541,7 +573,12 @@ def expresii_miscare(miscare, N):
     return f"1.04+0.03*{p_}", f"iw/2-(iw/zoom/2)+iw*0.012*{E}", cy   # drift
 
 
-def randeaza_segment(cadru, miscare, durata, dest: Path) -> Path:
+# cadrul de deschidere: culori un pic mai vii și o strălucire moale (bloom), ca la un edit de film
+FILTRU_DESCHIDERE = ("eq=saturation=1.12:contrast=1.06:brightness=0.01,format=gbrp,split[a][b];"
+                     "[b]gblur=sigma=38[bb];[a][bb]blend=all_mode=screen:all_opacity=0.16,format=yuv420p")
+
+
+def randeaza_segment(cadru, miscare, durata, dest: Path, deschidere=False) -> Path:
     N = max(2, int(round(durata * FPS)))
     comun = ["-c:v", "libx264", "-preset", "veryfast", "-crf", "16", "-pix_fmt", "yuv420p", "-an"]
     if cadru["tip"] == "video":
@@ -549,14 +586,35 @@ def randeaza_segment(cadru, miscare, durata, dest: Path) -> Path:
         start = 1.0 if src_durata >= durata + 1.2 else max(0.0, (src_durata - durata) / 2)
         vf = (filtru_hdr(hdr) + f"scale={W}:{H}:force_original_aspect_ratio=increase,crop={W}:{H},"
               f"fps={FPS},setsar=1,tpad=stop_mode=clone:stop_duration={durata + 1},format=yuv420p")
+        if deschidere:
+            vf += "," + FILTRU_DESCHIDERE
         ruleaza(["ffmpeg", "-y", "-hide_banner", "-loglevel", "error", "-ss", f"{start:.2f}",
-                 "-i", str(cadru["sursa"]), "-vf", vf, "-frames:v", str(N), *comun, str(dest)])
+                 "-i", str(cadru["sursa"]), "-filter_complex", vf, "-frames:v", str(N), *comun, str(dest)])
         return dest
-    z, x, y = expresii_miscare(miscare, N)
+    if deschidere:   # dezvăluire: pornește apropiat și se deschide lin, încetinind spre final
+        eo = f"(1-pow(1-on/{N},3))"
+        z, x, y = f"1.02+0.16*(1-{eo})", "iw/2-(iw/zoom/2)", "ih/2-(ih/zoom/2)"
+    else:
+        z, x, y = expresii_miscare(miscare, N)
     vf = (f"scale={W * FACTOR_ZOOM}:{H * FACTOR_ZOOM}:flags=lanczos,setsar=1,"
           f"zoompan=z='{z}':x='{x}':y='{y}':d={N}:s={W}x{H}:fps={FPS},format=yuv420p")
+    if deschidere:
+        vf += "," + FILTRU_DESCHIDERE
     ruleaza(["ffmpeg", "-y", "-hide_banner", "-loglevel", "error", "-i", str(cadru["cadru"]),
-             "-vf", vf, "-frames:v", str(N), *comun, str(dest)])
+             "-filter_complex", vf, "-frames:v", str(N), *comun, str(dest)])
+    return dest
+
+
+def lumina_calda(dest: Path) -> Path:
+    """O „scăpare de lumină” caldă, moale, care trece peste cadrul de deschidere (ca la filmul analogic)."""
+    mic = Image.new("RGBA", (W // 4, H // 4), (0, 0, 0, 0))
+    d = ImageDraw.Draw(mic)
+    culoare = random.choice([(255, 170, 90), (255, 196, 120), (255, 150, 110)])
+    cx, cy = random.choice([(0, H // 16), (W // 4, H // 10), (0, H // 6)])
+    for raza, alfa in [(170, 40), (120, 70), (75, 110)]:
+        d.ellipse([cx - raza, cy - raza * 1.4, cx + raza, cy + raza * 1.4], fill=culoare + (alfa,))
+    mic = mic.filter(ImageFilter.GaussianBlur(28))
+    mic.resize((W, H), Image.BICUBIC).save(dest)
     return dest
 
 
@@ -746,6 +804,8 @@ def monteaza(cadre, texte, reteta, platforma, iesire: Path, prefix: str):
     texte = list(texte)
     miscari = plan_miscari(len(cadre), reteta["miscare"])
     durate = plan_durate(len(cadre), platforma, reteta["ritm"])
+    miscari[0] = "deschidere"
+    durate[0] = max(durate[0], round(SECUNDE_BAZA[platforma] * 1.15 * FPS) / FPS)   # timp să citești hook-ul
 
     if reteta["final"] == "card":
         card = card_final(cadre[-1]["cadru"], reteta["text"], LUCRU / f"{prefix}_card.jpg")
@@ -768,7 +828,7 @@ def monteaza(cadre, texte, reteta, platforma, iesire: Path, prefix: str):
         f = (tinta + sum(t for _, t in tranzitii)) / sum(durate)
         durate = [round(d * f * FPS) / FPS for d in durate]
 
-    segmente = [randeaza_segment(c, m, d, LUCRU / f"{prefix}_seg{i}.mp4")
+    segmente = [randeaza_segment(c, m, d, LUCRU / f"{prefix}_seg{i}.mp4", deschidere=(i == 0))
                 for i, (c, m, d) in enumerate(zip(cadre, miscari, durate))]
 
     # momentul la care începe fiecare cadru pe linia de timp finală
@@ -803,12 +863,24 @@ def monteaza(cadre, texte, reteta, platforma, iesire: Path, prefix: str):
         extra += f",noise=alls={CULORI_CU_GRANULATIE[reteta['culoare']]}:allf=t"
     lent = platforma == "instagram"
     iesire_f = 0.8 if lent else 0.45
-    intrare = f",fade=t=in:st=0:d={0.5 if lent else 0.3}" if random.random() < 0.5 else ""
+    intrare = ""   # fără fade de la negru: primul cadru trebuie să se vadă din prima secundă
     filtre.append(f"[{acum}]{culoare}{extra}{intrare},fade=t=out:st={total - iesire_f:.3f}:d={iesire_f},format=yuv420p[g]")
 
-    # textele: fiecare stă doar pe cadrul lui
     ultimul = "g"
     idx = n
+    # lumina caldă care trece încet peste cadrul de deschidere, în primele ~2 secunde
+    sfarsit_lumina = min(2.2, durate[0] - 0.2)
+    cale_lumina = lumina_calda(LUCRU / f"{prefix}_lumina.png")
+    cmd += ["-loop", "1", "-framerate", str(FPS), "-t", f"{total:.3f}", "-i", str(cale_lumina)]
+    filtre.append(f"[{idx}:v]format=rgba,fade=t=in:st=0:d=0.4:alpha=1,"
+                  f"fade=t=out:st={sfarsit_lumina - 0.9:.3f}:d=0.9:alpha=1[lum]")
+    directie = random.choice([1, -1])
+    filtre.append(f"[g][lum]overlay=x='{directie}*(-120+110*t)':y=0:eval=frame:"
+                  f"enable='lt(t,{sfarsit_lumina:.3f})'[gl]")
+    ultimul = "gl"
+    idx += 1
+
+    # textele: fiecare stă doar pe cadrul lui
     marime = marime_comuna([x for x in texte if x], reteta["text"]) if any(texte) else 60
     rotiri = STILURI_TEXT[reteta["text"]].get("rotire")
     straturi = []
