@@ -46,7 +46,7 @@ MUZICA = ROOT / "muzica"
 GATA = ROOT / "gata_de_postat"
 ISTORIC_STILURI = ROOT / "stiluri_folosite.json"
 FOLDER_REELS = "Reels"
-MIN_CADRE, MAX_CADRE, MAX_CANDIDATI = 3, 6, 8
+MIN_CADRE, MAX_CADRE, MAX_CANDIDATI = 3, 5, 10
 FPS = 30
 W, H = 1080, 1920
 FACTOR_ZOOM = 3            # pozele se măresc de 3 ori înainte de mișcare -> fără tremur
@@ -61,8 +61,8 @@ FONT_REZERVA = [
 ]
 
 ETICHETE = {"instagram": "INSTAGRAM Reel", "tiktok": "TIKTOK"}
-SECUNDE_BAZA = {"instagram": 2.4, "tiktok": 1.7}
-DURATA_TOTALA = {"instagram": (10.0, 15.0), "tiktok": (8.0, 12.0)}   # secunde, minim și maxim
+SECUNDE_BAZA = {"instagram": 3.2, "tiktok": 1.7}
+DURATA_TOTALA = {"instagram": (14.0, 19.0), "tiktok": (8.0, 12.0)}   # secunde, minim și maxim
 HASHTAGURI_TOTAL = {"instagram": 10, "tiktok": 5}
 
 # ---------------------------------------------------------------- rețete
@@ -122,8 +122,8 @@ FINALURI = ["card", "ultimul_cadru", "fara"]
 
 PREFERINTE = {   # ponderi pe platformă (mai mare = mai des)
     "instagram": {
-        "ritm": {"constant": 2, "accelerat": 2, "respiratie": 3, "hook_rapid": 1},
-        "tranzitii": {"taieturi": 2, "dizolvari": 3, "whip": 1, "mix_uman": 3},
+        "ritm": {"constant": 3, "accelerat": 1, "respiratie": 3, "hook_rapid": 0},
+        "tranzitii": {"taieturi": 2, "dizolvari": 3, "whip": 0, "mix_uman": 3},
         "text": {"serif_elegant": 3, "editorial": 3, "scris_mana": 2, "cutie_tiktok": 1, "minimal": 3, "condensat": 2},
     },
     "tiktok": {
@@ -168,8 +168,10 @@ def salveaza_stiluri(retete):
 def alege(optiuni, evitate=(), ponderi=None):
     """Alege la întâmplare (cu ponderi), evitând valorile folosite recent."""
     optiuni = list(optiuni)
+    if ponderi:   # opțiunile cu pondere 0 sunt dezactivate
+        optiuni = [o for o in optiuni if ponderi.get(o, 1) > 0] or optiuni
     libere = [o for o in optiuni if o not in evitate] or optiuni
-    greutati = [(ponderi or {}).get(o, 1) for o in libere]
+    greutati = [max((ponderi or {}).get(o, 1), 0.001) for o in libere]
     return random.choices(libere, weights=greutati, k=1)[0]
 
 
@@ -246,7 +248,7 @@ def alege_cadrele_ai(candidati, reteta):
     """AI-ul alege și ordonează 4-6 cadre (poze sau clipuri), după ordinea din rețetă."""
     text = (
         f"Ai {len(candidati)} cadre (poze sau capturi din clipuri video) pentru un Reel al unei cabane A-frame. "
-        "Alege 4 până la 6: bine luminate, clare, atractive, fără cadre aproape identice. "
+        "Alege exact 5 (sau toate, dacă sunt mai puține de 5): bine luminate, clare, atractive, fără cadre aproape identice. "
         "Dacă există clipuri video, include cel puțin unul. "
         f"Ordinea dorită: {ORDINI[reteta['ordine']]}. "
         'Răspunde DOAR cu JSON, fără alt text: {"ordine": [numerele cadrelor în ordinea aleasă, începând cu 1]}'
@@ -459,29 +461,31 @@ def miniatura(sursa: Path, dest: Path) -> Path:
 # ---------------------------------------------------------------- planul de montaj
 def plan_durate(n, platforma, ritm):
     b = SECUNDE_BAZA[platforma]
+    lent = platforma == "instagram"
     if ritm == "accelerat":
-        d = [b * (1.35 - 0.65 * i / max(1, n - 1)) for i in range(n)]
+        d = [b * ((1.2 - 0.35 * i / max(1, n - 1)) if lent else (1.35 - 0.65 * i / max(1, n - 1))) for i in range(n)]
     elif ritm == "respiratie":
         erou = random.choice([n - 1, n // 2])
-        d = [b * (1.8 if i == erou else 0.8) for i in range(n)]
+        d = [b * ((1.45 if i == erou else 0.9) if lent else (1.8 if i == erou else 0.8)) for i in range(n)]
     elif ritm == "hook_rapid":
         d = [b * (0.55 if i < 2 else 1.1) for i in range(n)]
     else:
         d = [b] * n
-    minim = 0.75 if platforma == "tiktok" else 0.9
+    minim = 0.75 if platforma == "tiktok" else 2.3
     # mici variații, ca la montajul făcut de mână; rotunjite la cadru întreg
     return [max(minim, round(x * random.uniform(0.92, 1.08) * FPS) / FPS) for x in d]
 
 
-def plan_tranzitii(n, familie, durate):
+def plan_tranzitii(n, familie, durate, lent=False):
     """Lista de tranziții dintre cadre: (tip, secunde); tip None = tăietură sec."""
+    k_ = 1.5 if lent else 1.0   # la Reel, dizolvările durează mai mult
     t = []
     for i in range(n - 1):
         maxim = min(durate[i], durate[i + 1]) * 0.4
         if familie == "taieturi":
             t.append((None, 0))
         elif familie == "dizolvari":
-            t.append(("fade", min(maxim, random.uniform(0.4, 0.6))))
+            t.append(("fade", min(maxim, random.uniform(0.4, 0.6) * k_)))
         elif familie == "whip":
             if i % 2 == 0 or random.random() < 0.4:
                 t.append((random.choice(["hblur", "smoothleft", "smoothup", "slideleft", "zoomin"]), min(maxim, 0.24)))
@@ -494,10 +498,10 @@ def plan_tranzitii(n, familie, durate):
         t[k] = ("fade", min(0.35, min(durate[k], durate[k + 1]) * 0.4))
     if familie == "mix_uman" and n > 1:
         k = random.randrange(n - 1)
-        t[k] = ("fade", min(0.45, min(durate[k], durate[k + 1]) * 0.4))
+        t[k] = ("fade", min(0.45 * k_, min(durate[k], durate[k + 1]) * 0.4))
         if n > 2 and random.random() < 0.6:
             j = random.choice([x for x in range(n - 1) if x != k])
-            t[j] = ("fadewhite", min(0.2, min(durate[j], durate[j + 1]) * 0.4))
+            t[j] = ("fadewhite", min(0.2 * k_, min(durate[j], durate[j + 1]) * 0.4))
     return [(tip, round(s, 3)) for tip, s in t]
 
 
@@ -519,7 +523,7 @@ def expresii_miscare(miscare, N):
     E = f"((1-cos(PI*{p_}))/2)"
     eo = f"(1-pow(1-{p_},2))"
     cx, cy = "iw/2-(iw/zoom/2)", "ih/2-(ih/zoom/2)"
-    A = round(random.uniform(0.05, 0.10), 3)
+    A = round(random.uniform(0.04, 0.08), 3)
     Z = round(random.uniform(1.10, 1.16), 3)
     parte = f"(0.12+0.76*{E})"
     if miscare == "push_in":
@@ -748,12 +752,12 @@ def monteaza(cadre, texte, reteta, platforma, iesire: Path, prefix: str):
         cadre.append({"tip": "poza", "cadru": card})
         texte.append("")
         miscari.append("push_in")
-        durate.append(1.6 if platforma == "instagram" else 1.3)
+        durate.append(2.4 if platforma == "instagram" else 1.3)
     elif reteta["final"] == "ultimul_cadru":
-        durate[-1] += 0.6
+        durate[-1] += 0.8 if platforma == "instagram" else 0.6
 
     n = len(cadre)
-    tranzitii = plan_tranzitii(n, reteta["tranzitii"], durate)
+    tranzitii = plan_tranzitii(n, reteta["tranzitii"], durate, lent=platforma == "instagram")
     if reteta["final"] == "card":
         tranzitii[-1] = (random.choice(["fadeblack", "fade"]), 0.45)
     # durata totală între limitele platformei (tranzițiile suprapun cadrele și scurtează clipul)
@@ -797,8 +801,10 @@ def monteaza(cadre, texte, reteta, platforma, iesire: Path, prefix: str):
         extra += ",vignette=angle=PI/5"
     if reteta["culoare"] in CULORI_CU_GRANULATIE:
         extra += f",noise=alls={CULORI_CU_GRANULATIE[reteta['culoare']]}:allf=t"
-    intrare = ",fade=t=in:st=0:d=0.3" if random.random() < 0.5 else ""
-    filtre.append(f"[{acum}]{culoare}{extra}{intrare},fade=t=out:st={total - 0.45:.3f}:d=0.45,format=yuv420p[g]")
+    lent = platforma == "instagram"
+    iesire_f = 0.8 if lent else 0.45
+    intrare = f",fade=t=in:st=0:d={0.5 if lent else 0.3}" if random.random() < 0.5 else ""
+    filtre.append(f"[{acum}]{culoare}{extra}{intrare},fade=t=out:st={total - iesire_f:.3f}:d={iesire_f},format=yuv420p[g]")
 
     # textele: fiecare stă doar pe cadrul lui
     ultimul = "g"
@@ -819,7 +825,7 @@ def monteaza(cadre, texte, reteta, platforma, iesire: Path, prefix: str):
         unghi = round(random.uniform(-4, 2), 1) if rotiri else 0
         if reteta["animatie"] == "cuvinte" and len(text.split()) > 1:
             k = len(text.split())
-            pas = min(0.28, (b - a) * 0.45 / k)
+            pas = min(0.42 if lent else 0.28, (b - a) * 0.45 / k)
             for j in range(1, k + 1):
                 img, x, y = deseneaza_text(text, reteta["text"], marime, nr_cuvinte=j, unghi=unghi,
                                            umbrire=luminos)
@@ -835,14 +841,15 @@ def monteaza(cadre, texte, reteta, platforma, iesire: Path, prefix: str):
         img.save(cale)
         cmd += ["-loop", "1", "-framerate", str(FPS), "-t", f"{total:.3f}", "-i", str(cale)]
         f_ = ["format=rgba"]
-        df = round(min(0.3, max(0.12, (e - s) / 4)), 3) if (fade_in and fade_out) else 0.25
+        df = round(min(0.5 if lent else 0.3, max(0.12, (e - s) / 4)), 3) if (fade_in and fade_out) else (0.4 if lent else 0.25)
         if fade_in:
             f_.append(f"fade=t=in:st={s:.3f}:d={df}:alpha=1")
         if fade_out:
             f_.append(f"fade=t=out:st={e - df:.3f}:d={df}:alpha=1")
         filtre.append(f"[{idx}:v]{','.join(f_)}[t{k}]")
         if anim == "alunecare":
-            y_expr = f"{y}+if(lt(t,{s:.3f}+0.5),36*pow(1-max(0,t-{s:.3f})/0.5,2),0)"
+            ta = 0.8 if lent else 0.5
+            y_expr = f"{y}+if(lt(t,{s:.3f}+{ta}),36*pow(1-max(0,t-{s:.3f})/{ta},2),0)"
         else:
             y_expr = str(y)
         filtre.append(f"[{ultimul}][t{k}]overlay=x={x}:y='{y_expr}':eval=frame:"
@@ -909,6 +916,8 @@ def trimite_pe_telegram(video: Path, descriere: str, eticheta: str):
     chat = os.environ["TELEGRAM_CHAT_ID"].strip()
     video = micsoreaza_pentru_telegram(video)
     text, hashtaguri = split_descriere(descriere)
+    if eticheta == ETICHETE["instagram"] and not stil_tiktok_activ():
+        eticheta = "REEL (Instagram + TikTok)"
     telegram_trimite("sendMessage", {"chat_id": chat, "text": f"— {eticheta} —"})
     with video.open("rb") as f:
         telegram_trimite("sendVideo", {"chat_id": chat, "supports_streaming": "true"},
