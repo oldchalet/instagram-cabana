@@ -3,7 +3,7 @@ name: Reel Instagram
 on:
   schedule:
     # 14:00 UTC = 16:00 ora de iarna în România; luni și vineri
-    - cron: "0 14 * * 1,5"
+    - cron: "0 14 * * 1,3,5"
   workflow_dispatch:
     inputs:
       doar_test:
