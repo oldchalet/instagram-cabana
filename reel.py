@@ -529,6 +529,33 @@ def info_video(cale: Path):
     return durata, transfer in ("arib-std-b67", "smpte2084")
 
 
+def video_orizontal(cale: Path) -> bool:
+    """True dacă clipul se vede orizontal (lat), după rotirea salvată de telefon."""
+    r_ = subprocess.run(
+        ["ffprobe", "-v", "error", "-select_streams", "v:0", "-show_entries",
+         "stream=width,height:stream_tags=rotate:stream_side_data=rotation", "-of", "json", str(cale)],
+        capture_output=True, text=True)
+    try:
+        st = (json.loads(r_.stdout).get("streams") or [{}])[0]
+        w, h = int(st.get("width", 0)), int(st.get("height", 0))
+        rot = st.get("tags", {}).get("rotate")
+        for sd in st.get("side_data_list", []) or []:
+            if "rotation" in sd:
+                rot = sd["rotation"]
+        if rot is not None and abs(int(float(rot))) % 180 == 90:
+            w, h = h, w
+        return w > h * 1.1
+    except (ValueError, TypeError):
+        return False
+
+
+# clip orizontal: tot cadrul, întreg, peste o copie a lui estompată (fără să fie mărit și tăiat)
+FILTRU_ORIZONTAL = (f"split[vo_f][vo_b];[vo_b]scale={W}:{H}:force_original_aspect_ratio=increase,crop={W}:{H},"
+                    f"gblur=sigma=32,eq=brightness=-0.10:saturation=0.9[vo_bb];"
+                    f"[vo_f]scale={W}:-2:flags=lanczos[vo_ff];[vo_bb][vo_ff]overlay=(W-w)/2:(H-h)/2")
+FILTRU_VERTICAL = f"scale={W}:{H}:force_original_aspect_ratio=increase:flags=lanczos,crop={W}:{H}"
+
+
 def filtru_hdr(hdr):
     if not hdr:
         return ""
@@ -538,18 +565,26 @@ def filtru_hdr(hdr):
 
 def pregateste_poza(sursa: Path, dest: Path) -> Path:
     img = ImageOps.exif_transpose(Image.open(sursa)).convert("RGB")
-    img = ImageOps.fit(img, (W, H), Image.LANCZOS)
+    if img.width / img.height >= 0.9:
+        # poză orizontală sau pătrată: o arătăm întreagă, nu tăiată și mărită
+        fundal = ImageOps.fit(img, (W // 4, H // 4), Image.BILINEAR).filter(ImageFilter.GaussianBlur(9))
+        fundal = Image.blend(fundal, Image.new("RGB", fundal.size, (0, 0, 0)), 0.30).resize((W, H), Image.BICUBIC)
+        fata = img.resize((W, round(img.height * W / img.width)), Image.LANCZOS)
+        fundal.paste(fata, (0, (H - fata.height) // 2))
+        img = fundal
+    else:
+        img = ImageOps.fit(img, (W, H), Image.LANCZOS)
     img = ImageOps.autocontrast(img, cutoff=0.5, preserve_tone=True)   # doar luminozitatea, culorile rămân
     img.save(dest, "JPEG", quality=94)
     return dest
 
 
-def captura_video(sursa: Path, dest: Path, durata: float, hdr: bool) -> Path:
+def captura_video(sursa: Path, dest: Path, durata: float, hdr: bool, orizontal=False) -> Path:
     t = min(1.5, max(0.0, durata / 2))
     ruleaza(["ffmpeg", "-y", "-hide_banner", "-loglevel", "error", "-ss", f"{t:.2f}", "-i", str(sursa),
-             "-frames:v", "1", "-vf",
-             filtru_hdr(hdr) + f"scale={W}:{H}:force_original_aspect_ratio=increase,crop={W}:{H}",
-             "-q:v", "3", str(dest)])
+             "-frames:v", "1", "-filter_complex",
+             filtru_hdr(hdr) + (FILTRU_ORIZONTAL if orizontal else FILTRU_VERTICAL),
+             "-q:v", "2", str(dest)])
     return dest
 
 
@@ -625,8 +660,8 @@ def expresii_miscare(miscare, N):
     E = f"((1-cos(PI*{p_}))/2)"
     eo = f"(1-pow(1-{p_},2))"
     cx, cy = "iw/2-(iw/zoom/2)", "ih/2-(ih/zoom/2)"
-    A = round(random.uniform(0.04, 0.08), 3)
-    Z = round(random.uniform(1.10, 1.16), 3)
+    A = round(random.uniform(0.03, 0.055), 3)
+    Z = round(random.uniform(1.05, 1.07), 3)
     parte = f"(0.12+0.76*{E})"
     if miscare == "push_in":
         return f"1+{A}*{eo}", cx, cy
@@ -640,7 +675,7 @@ def expresii_miscare(miscare, N):
         return f"{Z}", cx, f"(ih-ih/zoom)*(1-{parte})"
     if miscare == "tilt_jos":
         return f"{Z}", cx, f"(ih-ih/zoom)*{parte}"
-    return f"1.04+0.03*{p_}", f"iw/2-(iw/zoom/2)+iw*0.012*{E}", cy   # drift
+    return f"1.02+0.025*{p_}", f"iw/2-(iw/zoom/2)+iw*0.008*{E}", cy   # drift
 
 
 # cadrul de deschidere: culori un pic mai vii și o strălucire moale (bloom), ca la un edit de film
@@ -654,8 +689,9 @@ def randeaza_segment(cadru, miscare, durata, dest: Path, deschidere=False) -> Pa
     if cadru["tip"] == "video":
         src_durata, hdr = cadru["durata"], cadru["hdr"]
         start = 1.0 if src_durata >= durata + 1.2 else max(0.0, (src_durata - durata) / 2)
-        vf = (filtru_hdr(hdr) + f"scale={W}:{H}:force_original_aspect_ratio=increase:flags=lanczos,crop={W}:{H},"
-              f"fps={FPS},setsar=1,tpad=stop_mode=clone:stop_duration={durata + 1},format=yuv420p")
+        incadrare = FILTRU_ORIZONTAL if cadru.get("orizontal") else FILTRU_VERTICAL
+        vf = (filtru_hdr(hdr) + f"fps={FPS}," + incadrare + ","
+              f"setsar=1,tpad=stop_mode=clone:stop_duration={durata + 1},format=yuv420p")
         if deschidere:
             vf += "," + FILTRU_DESCHIDERE
         ruleaza(["ffmpeg", "-y", "-hide_banner", "-loglevel", "error", "-ss", f"{start:.2f}",
@@ -663,7 +699,7 @@ def randeaza_segment(cadru, miscare, durata, dest: Path, deschidere=False) -> Pa
         return dest
     if deschidere:   # dezvăluire: pornește apropiat și se deschide lin, încetinind spre final
         eo = f"(1-pow(1-on/{N},3))"
-        z, x, y = f"1.02+0.16*(1-{eo})", "iw/2-(iw/zoom/2)", "ih/2-(ih/zoom/2)"
+        z, x, y = f"1+0.07*(1-{eo})", "iw/2-(iw/zoom/2)", "ih/2-(ih/zoom/2)"
     else:
         z, x, y = expresii_miscare(miscare, N)
     vf = (f"scale={W * FACTOR_ZOOM}:{H * FACTOR_ZOOM}:flags=lanczos,setsar=1,"
@@ -1132,8 +1168,10 @@ def pregateste_candidati(candidati_drive, drive):
             if durata < 1.0:
                 log(f"! Clipul {f['name']} e prea scurt, îl sar.")
                 continue
-            c = captura_video(src, LUCRU / f"cadru_{i}.jpg", durata, hdr)
-            rez.append({"f": f, "tip": "video", "sursa": src, "cadru": c, "durata": durata, "hdr": hdr})
+            oriz = video_orizontal(src)
+            c = captura_video(src, LUCRU / f"cadru_{i}.jpg", durata, hdr, oriz)
+            rez.append({"f": f, "tip": "video", "sursa": src, "cadru": c, "durata": durata, "hdr": hdr,
+                        "orizontal": oriz})
         else:
             c = pregateste_poza(src, LUCRU / f"cadru_{i}.jpg")
             rez.append({"f": f, "tip": "poza", "cadru": c})
