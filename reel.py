@@ -77,6 +77,34 @@ CONCEPTE = {
     "poetic": "Fraze scurte, calde și liniștite, ca niște gânduri. Fără clișee de agenție de turism.",
     "minimal": "Unul până la trei cuvinte pe cadru, ca niște etichete elegante. Mult spațiu, puține cuvinte.",
 }
+# formate de hook pentru primul cadru (inspirate din formatele care circulă pe Reels/TikTok)
+# id: (cum se scrie, exemplu, text de rezervă dacă AI-ul nu răspunde)
+HOOKURI = {
+    "pov": ("Începe cu „POV:” și descrie situația celui care e acolo, la persoana a doua.",
+            "POV: ai închis laptopul și ai fugit din oraș", "POV: weekendul tău începe aici"),
+    "cand": ("Începe cu „Când …” – o situație cu care oricine se identifică, iar cadrul e „răspunsul”.",
+             "Când îți promiți un weekend fără telefon", "Când chiar ai nevoie de o pauză"),
+    "semn": ("„Ăsta e semnul tău să …” sau „Semn că ai nevoie de …”.",
+             "Ăsta e semnul tău să pleci din oraș vineri", "Ăsta e semnul tău să iei o pauză"),
+    "nu_pare": ("Surpriză despre loc: nu pare că e aproape de oraș / nu pare România, dar este. "
+                "Folosește doar ce e adevărat din locație.",
+                "Nu pare, dar e la câțiva km de Iași", "Nu pare, dar e lângă Iași"),
+    "salveaza": ("Îndeamnă la salvare pentru mai târziu, legat de un plan concret.",
+                 "Salvează pentru weekendul vostru de iarnă", "Salvează pentru weekendul următor"),
+    "eticheteaza": ("Îndeamnă la etichetarea unei persoane: „Trimite-i asta cuiva care …” sau „Etichetează …”.",
+                    "Trimite-i asta cuiva care îți datorează o vacanță",
+                    "Trimite-i asta cuiva care are nevoie de o pauză"),
+    "intrebare": ("O întrebare directă, personală, care te face să răspunzi în gând.",
+                  "Când ai dormit ultima oară fără alarmă?", "Când ai stat ultima oară fără telefon?"),
+    "nu_da_scroll": ("„Nu da scroll dacă …” – o condiție cu care omul se identifică.",
+                     "Nu da scroll dacă orașul te-a obosit", "Nu da scroll dacă ai nevoie de liniște"),
+    "asa_arata": ("„Așa arată …” – promite să arate ceva anume (un weekend, o dimineață, o seară).",
+                  "Așa arată un weekend care chiar te odihnește", "Așa arată un weekend liniștit"),
+    "zi_1": ("Format de jurnal: „Ziua 1 la cabană:” sau „Vineri, ora 18:00:” și o acțiune.",
+             "Vineri, 18:00: am lăsat orașul în urmă", "Vineri seara, am lăsat orașul în urmă"),
+    "rating": ("Format de recenzie sinceră: „Rating sincer: …” sau „Am stat 2 nopți aici. Verdictul:”.",
+               "Am stat două nopți aici. Verdictul:", "Weekend aici. Verdictul:"),
+}
 RITMURI = ["constant", "accelerat", "respiratie", "hook_rapid"]
 TRANZITII = ["taieturi", "dizolvari", "whip", "mix_uman"]
 MISCARI = ["lin", "panoramic", "mixt"]
@@ -91,7 +119,7 @@ CULORI = {
     "seara_calda": "colorbalance=rm=0.06:gm=0.02:bm=-0.06:rh=0.04:bh=-0.05,"
                    "eq=contrast=1.04:saturation=1.0:gamma=0.97",
 }
-CULORI_CU_GRANULATIE = {"film_moale": 5, "cinematic": 4, "seara_calda": 3}
+CULORI_CU_GRANULATIE = {}   # granulația „mânca” din calitate și producea pătrățele după compresia Instagram
 CULORI_CU_VINIETA = {"cinematic", "seara_calda", "film_moale"}
 
 STILURI_TEXT = {
@@ -183,6 +211,8 @@ def alege_reteta(platforma, alte_retete=()):
     pref = PREFERINTE[platforma]
     r = {
         "concept": alege(CONCEPTE, evitate("concept")),
+        "hook": alege(HOOKURI, {r_.get("hook") for r_ in [r[platforma] for r in stiluri_recente()[-4:] if platforma in r]}
+                      | evitate("hook")),
         "ritm": alege(RITMURI, evitate("ritm"), pref["ritm"]),
         "tranzitii": alege(TRANZITII, evitate("tranzitii"), pref["tranzitii"]),
         "miscare": alege(MISCARI, evitate("miscare")),
@@ -315,50 +345,90 @@ def texte_recente(n=3):
     return [t for t in texte if t]
 
 
+def citeste_texte(raspuns, n):
+    """Citește lista de texte din răspunsul AI: întâi ca JSON, apoi tolerant, rând cu rând („1: text”)."""
+    date = json_din_text(raspuns)
+    if isinstance(date, dict) and isinstance(date.get("texte"), list):
+        return [str(t) for t in date["texte"]]
+    if not raspuns:
+        return None
+    import re
+    randuri = {}
+    for linie in raspuns.splitlines():
+        m = re.match(r'\s*(?:cadrul\s*)?(\d+)\s*[:.)\-–]\s*(.*)$', linie, re.I)
+        if m and 1 <= int(m.group(1)) <= n:
+            randuri[int(m.group(1))] = m.group(2)
+    if len(randuri) >= max(2, n - 1):
+        return [randuri.get(i, "") for i in range(1, n + 1)]
+    return None
+
+
+def curata_text(t, maxim_cuvinte):
+    t = str(t or "").strip().strip('"„”“«»').strip().rstrip(".")
+    if t.lower() in ("", "-", "—", "nimic", "fără text", "(fără text)", "null", "none"):
+        return ""
+    if "\n" in t or len(t.split()) > maxim_cuvinte:
+        return ""
+    return t
+
+
 def texte_pe_cadre(cadre, note_text, platforma, reteta):
     """Câte un text pentru fiecare cadru, în vocea conceptului ales și potrivit cu ce se vede în cadru.
-    „” = cadru fără text (un editor uman nu pune text pe fiecare cadru)."""
+    Primul cadru are mereu un hook în formatul ales; ultimul are mereu text; cel mult un cadru fără text."""
     n = len(cadre)
     stil = STILURI_TEXT[reteta["text"]]
+    hook_cum, hook_ex, hook_rezerva = HOOKURI[reteta.get("hook", "pov")]
     lungime = "1 până la 3 cuvinte" if reteta["concept"] == "minimal" else (
         "2 până la 5 cuvinte" if platforma == "tiktok" or stil["marime"] >= 90 else "3 până la 7 cuvinte")
     reguli = [
-        f"CONCEPT: {CONCEPTE[reteta['concept']]}",
-        f"Pentru FIECARE cadru scrie un text de {lungime}, în română cu diacritice, în vocea conceptului.",
-        "Textul trebuie să se lege de ce se vede în ACEL cadru (patul → odihnă, terasa → dimineți afară etc.). "
-        "Nu vorbi despre terasă pe o poză cu dormitorul.",
+        "CADRUL 1 = HOOK. E primul lucru pe care îl vede omul care dă scroll și trebuie să-l oprească. "
+        f"Format obligatoriu: {hook_cum} Exemplu de format (NU îl copia): „{hook_ex}”. "
+        "Leagă-l de ce se vede în cadrul 1 și de cabană. Maximum 9 cuvinte. Trebuie să fie concret și "
+        "să trezească o emoție sau curiozitate, nu o descriere banală a pozei "
+        "(GREȘIT: „Bucătărie cu cărămidă”, „Numărul 1 te prinde din prima”).",
+        f"CADRELE 2–{n}: CONCEPT: {CONCEPTE[reteta['concept']]}",
+        f"Pentru cadrele 2–{n} scrie câte un text de {lungime}, în română cu diacritice, în vocea conceptului.",
+        "Fiecare text se leagă de ce se vede în ACEL cadru (patul → odihnă, terasa → dimineți afară etc.).",
         "Scrie ca un om care își iubește cabana, natural, nu ca o reclamă. Fără clișee "
         "(„oază de liniște”, „experiență de neuitat”, „te așteaptă”).",
-        "Lasă 1 sau 2 cadre fără text (\"\"), acolo unde imaginea spune totul singură. Primul cadru are mereu text.",
-        "Fără ghilimele, fără emoji, fără punct final. Poți folosi „…” sau „—” dacă se potrivește.",
+        f"Cel mult UN cadru dintre 2 și {n - 1} poate rămâne fără text (\"\"). Cadrul 1 și cadrul {n} au mereu text.",
+        "Fără emoji, fără punct final. Nu folosi ghilimele drepte (\") în interiorul textelor.",
+        "Folosește doar informații adevărate despre cabană: " + p.SETARI.get("despre_cabana", "")
+        + ". Locație: " + p.SETARI.get("locatie", "") + ".",
     ]
-    reguli.append("Primul text (pe cadrul de deschidere) e un HOOK care îl face pe om curios să vadă restul: "
-                  "o întrebare, o promisiune sau un POV, legat de ce se vede. Scurt, maximum 6 cuvinte, "
-                  "fără „bine ai venit” și fără numele cabanei.")
     if reteta["final"] == "ultimul_cadru":
-        reguli.append("Textul de pe ULTIMUL cadru e o invitație scurtă și caldă la rezervare.")
+        reguli.append(f"Textul de pe cadrul {n} e o invitație scurtă și caldă la rezervare.")
     recente = texte_recente()
     if recente:
         reguli.append("Nu repeta aceste texte folosite recent: " + " | ".join(recente[:15]))
 
-    content = []
+    imagini = []
     for i, c in enumerate(cadre, 1):
-        content.append({"type": "text", "text": f"Cadrul {i}:"})
-        content.append(imagine_b64(c["mic"]))
-    content.append({"type": "text", "text": (
-        "Scrii textele de pe ecran pentru un clip scurt cu o cabană A-frame de închiriat.\n"
-        + "\n".join("- " + r for r in reguli)
-        + "\nNote de la proprietar: " + (note_text or "(niciuna)")
-        + f'\nRăspunde DOAR cu JSON: {{"texte": [{n} texte, în ordinea cadrelor]}}'
-    )})
-    date = json_din_text(ai(content))
-    try:
-        lista = [str(t).strip().strip('"„”“').strip() for t in date["texte"]]
-    except (TypeError, KeyError):
-        log("! AI-ul nu a returnat textele. Clipul rămâne fără text.")
-        return [""] * n
+        imagini.append({"type": "text", "text": f"Cadrul {i}:"})
+        imagini.append(imagine_b64(c["mic"]))
+    baza = ("Scrii textele de pe ecran pentru un Reel cu o cabană A-frame de închiriat.\n"
+            + "\n".join("- " + r_ for r_ in reguli)
+            + "\nNote de la proprietar: " + (note_text or "(niciuna)"))
+
+    lista = citeste_texte(ai(imagini + [{"type": "text", "text": baza +
+        f'\nRăspunde DOAR cu JSON: {{"texte": [{n} texte, în ordinea cadrelor]}}'}]), n)
+    if lista is None:
+        log("! Textele nu au venit în format JSON. Le cer încă o dată, rând cu rând.")
+        lista = citeste_texte(ai(imagini + [{"type": "text", "text": baza +
+            f"\nRăspunde cu exact {n} rânduri, fără alt text, în forma:\n1: text\n2: text\n…\n"
+            "Pentru un cadru fără text scrie doar numărul și două puncte."}]), n)
+    if lista is None:
+        log("! AI-ul nu a dat textele. Pun pe primul cadru un hook de rezervă.")
+        lista = [""] * n
+
     lista = (lista + [""] * n)[:n]
-    return [t if t and "\n" not in t and len(t.split()) <= 9 else "" for t in lista]
+    texte = [curata_text(t, 12 if i == 0 else 9) for i, t in enumerate(lista)]
+    if not texte[0]:
+        texte[0] = hook_rezerva
+        log(f"! Hook-ul AI lipsea; folosesc hook-ul de rezervă: {hook_rezerva}")
+    if n > 1 and not texte[-1] and reteta["final"] == "ultimul_cadru":
+        texte[-1] = "Rezervă-ți weekendul, link în bio"
+    return texte
 
 
 def descrieri_anterioare(n=5):
@@ -580,11 +650,11 @@ FILTRU_DESCHIDERE = ("eq=saturation=1.12:contrast=1.06:brightness=0.01,format=gb
 
 def randeaza_segment(cadru, miscare, durata, dest: Path, deschidere=False) -> Path:
     N = max(2, int(round(durata * FPS)))
-    comun = ["-c:v", "libx264", "-preset", "veryfast", "-crf", "16", "-pix_fmt", "yuv420p", "-an"]
+    comun = ["-c:v", "libx264", "-preset", "fast", "-crf", "12", "-pix_fmt", "yuv420p", "-an"]
     if cadru["tip"] == "video":
         src_durata, hdr = cadru["durata"], cadru["hdr"]
         start = 1.0 if src_durata >= durata + 1.2 else max(0.0, (src_durata - durata) / 2)
-        vf = (filtru_hdr(hdr) + f"scale={W}:{H}:force_original_aspect_ratio=increase,crop={W}:{H},"
+        vf = (filtru_hdr(hdr) + f"scale={W}:{H}:force_original_aspect_ratio=increase:flags=lanczos,crop={W}:{H},"
               f"fps={FPS},setsar=1,tpad=stop_mode=clone:stop_duration={durata + 1},format=yuv420p")
         if deschidere:
             vf += "," + FILTRU_DESCHIDERE
@@ -668,10 +738,10 @@ def rupe_randuri(text, f, spatiere, maxim):
     return best[1]
 
 
-def marime_comuna(texte, nume_stil):
+def marime_comuna(texte, nume_stil, start=None):
     st = STILURI_TEXT[nume_stil]
     maxim = W * (0.72 if st["aliniere"] == "centru" else 0.80)
-    marime = st["marime"]
+    marime = start or st["marime"]
     while marime > 28:
         f = font(nume_stil, marime)
         ok = True
@@ -881,7 +951,10 @@ def monteaza(cadre, texte, reteta, platforma, iesire: Path, prefix: str):
     idx += 1
 
     # textele: fiecare stă doar pe cadrul lui
-    marime = marime_comuna([x for x in texte if x], reteta["text"]) if any(texte) else 60
+    marime = marime_comuna([x for x in texte[1:] if x], reteta["text"]) if any(texte[1:]) else 60
+    # hook-ul de pe primul cadru: cu ~15% mai mare decât restul textelor
+    marime_hook = marime_comuna([texte[0]], reteta["text"],
+                                start=int(STILURI_TEXT[reteta["text"]]["marime"] * 1.15)) if texte[0] else marime
     rotiri = STILURI_TEXT[reteta["text"]].get("rotire")
     straturi = []
     for i, text in enumerate(texte):
@@ -895,6 +968,10 @@ def monteaza(cadre, texte, reteta, platforma, iesire: Path, prefix: str):
             continue
         luminos = zona_luminoasa(cadre[i]["cadru"], reteta["text"])
         unghi = round(random.uniform(-4, 2), 1) if rotiri else 0
+        if i == 0:   # hook: apare aproape imediat, întreg, ca să fie citit din prima secundă
+            img, x, y = deseneaza_text(text, reteta["text"], marime_hook, unghi=unghi, umbrire=luminos)
+            straturi.append((img, x, y, 0.15, b, True, True, "hook"))
+            continue
         if reteta["animatie"] == "cuvinte" and len(text.split()) > 1:
             k = len(text.split())
             pas = min(0.42 if lent else 0.28, (b - a) * 0.45 / k)
@@ -914,8 +991,9 @@ def monteaza(cadre, texte, reteta, platforma, iesire: Path, prefix: str):
         cmd += ["-loop", "1", "-framerate", str(FPS), "-t", f"{total:.3f}", "-i", str(cale)]
         f_ = ["format=rgba"]
         df = round(min(0.5 if lent else 0.3, max(0.12, (e - s) / 4)), 3) if (fade_in and fade_out) else (0.4 if lent else 0.25)
+        df_in = 0.2 if anim == "hook" else df
         if fade_in:
-            f_.append(f"fade=t=in:st={s:.3f}:d={df}:alpha=1")
+            f_.append(f"fade=t=in:st={s:.3f}:d={df_in}:alpha=1")
         if fade_out:
             f_.append(f"fade=t=out:st={e - df:.3f}:d={df}:alpha=1")
         filtre.append(f"[{idx}:v]{','.join(f_)}[t{k}]")
@@ -940,8 +1018,10 @@ def monteaza(cadre, texte, reteta, platforma, iesire: Path, prefix: str):
         audio = ["-c:a", "aac", "-b:a", "160k"]
 
     cmd += ["-filter_complex", ";".join(filtre), *harti,
-            "-c:v", "libx264", "-preset", "medium", "-crf", "21",
-            "-maxrate", "9M", "-bufsize", "18M",
+            "-c:v", "libx264", "-preset", "slow", "-crf", "17",
+            "-maxrate", "18M", "-bufsize", "36M",
+            "-x264-params", "aq-mode=3",          # mai mulți biți pe zonele plate și întunecate (cer, umbre)
+            "-profile:v", "high", "-level", "4.2",
             "-pix_fmt", "yuv420p", "-r", str(FPS), "-t", f"{total:.3f}",
             "-movflags", "+faststart", *audio, str(iesire)]
     ruleaza(cmd)
