@@ -227,5 +227,27 @@
     "Vino și tu la cabană, în Bucium"
    ]
   }
+ },
+ {
+  "data": "2026-12-18T18:43",
+  "instagram": {
+   "concept": "ora",
+   "hook": "nu_pare",
+   "ritm": "respiratie",
+   "tranzitii": "dizolvari",
+   "miscare": "lin",
+   "culoare": "natural_clar",
+   "text": "condensat",
+   "animatie": "alunecare",
+   "ordine": "clasic",
+   "final": "card",
+   "texte": [
+    "Nu pare, dar cabana asta e în Iași",
+    "19:45 — Cerul se face roz",
+    "12:30 — Masă lungă, fără grabă",
+    "07:40 — Duș cu lumina dimineții",
+    "15:00 — Un pui de somn, cu priveliște"
+   ]
+  }
  }
 ]
