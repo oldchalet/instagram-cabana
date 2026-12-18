@@ -205,5 +205,27 @@
     "Cafeaua pe terasă, cu Bucium la picioare"
    ]
   }
+ },
+ {
+  "data": "2026-12-18T18:40",
+  "instagram": {
+   "concept": "poveste",
+   "hook": "asa_arata",
+   "ritm": "accelerat",
+   "tranzitii": "taieturi",
+   "miscare": "mixt",
+   "culoare": "auriu_cald",
+   "text": "editorial",
+   "animatie": "fade",
+   "ordine": "zi_spre_seara",
+   "final": "ultimul_cadru",
+   "texte": [
+    "Așa arată sosirea într-un weekend departe de oraș",
+    "Ne bucurăm de grădină până pică soarele",
+    "Seara, lemnul și lumina ne țin înăuntru",
+    "Grătarul se aprinde, nimeni nu se grăbește",
+    "Vino și tu la cabană, în Bucium"
+   ]
+  }
  }
 ]
