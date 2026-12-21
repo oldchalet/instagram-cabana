@@ -1,37 +1,5 @@
 [
  {
-  "data": "2026-12-11T15:26",
-  "instagram": {
-   "concept": "minimal",
-   "ritm": "accelerat",
-   "tranzitii": "mix_uman",
-   "miscare": "panoramic",
-   "culoare": "seara_calda",
-   "text": "scris_mana",
-   "animatie": "alunecare",
-   "ordine": "clasic",
-   "final": "fara",
-   "texte": []
-  },
-  "tiktok": {
-   "concept": "pov",
-   "ritm": "constant",
-   "tranzitii": "whip",
-   "miscare": "mixt",
-   "culoare": "film_moale",
-   "text": "serif_elegant",
-   "animatie": "fade",
-   "ordine": "clasic",
-   "final": "card",
-   "texte": [
-    "POV: ai găsit cabana din poveștile tale",
-    "tu, cu grinzile și lemnul cald",
-    "Geamurile alea mari, dealul de dincolo",
-    "POV: dimineața pe terasă, pe îndelete"
-   ]
-  }
- },
- {
   "data": "2026-12-14T15:48",
   "instagram": {
    "concept": "poetic",
@@ -270,6 +238,24 @@
     "Când ți-e dor de o duminică fără program",
     "Gătești, râzi la masă și dormi pe săturate",
     "Scrie-ne acum, să-ți păstrăm weekendul la Bucium"
+   ]
+  }
+ },
+ {
+  "data": "2026-12-21T17:12",
+  "instagram": {
+   "concept": "minimal",
+   "hook": "nu_da_scroll",
+   "format_text": "o_linie",
+   "ritm": "respiratie",
+   "tranzitii": "swipe",
+   "culoare": "cald_usor",
+   "text": "bold_alb",
+   "final": "fara",
+   "colaj": false,
+   "tema": "Apus de soare auriu la cabană, cu priveliște și leagăn",
+   "texte": [
+    "Nu da scroll dacă ți-e dor de un apus fără grabă"
    ]
   }
  }
