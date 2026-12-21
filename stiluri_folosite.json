@@ -1,42 +1,5 @@
 [
  {
-  "data": "2026-12-14T15:48",
-  "instagram": {
-   "concept": "poetic",
-   "ritm": "hook_rapid",
-   "tranzitii": "taieturi",
-   "miscare": "mixt",
-   "culoare": "auriu_cald",
-   "text": "minimal",
-   "animatie": "fade",
-   "ordine": "zi_spre_seara",
-   "final": "ultimul_cadru",
-   "texte": [
-    "Aici dimineața nu se grăbește",
-    "Încă zece minute în pat",
-    "Grinzile țin și liniștea",
-    "Ușa e deschisă, vino și tu"
-   ]
-  },
-  "tiktok": {
-   "concept": "intrebare",
-   "ritm": "accelerat",
-   "tranzitii": "mix_uman",
-   "miscare": "lin",
-   "culoare": "cinematic",
-   "text": "scris_mana",
-   "animatie": "cuvinte",
-   "ordine": "zi_spre_seara",
-   "final": "card",
-   "texte": [
-    "Când ai dormit ultima oară fără zgomot de oraș?",
-    "Te trezești cu soarele pe pat",
-    "Scara asta o urci încet, nu grăbit",
-    "Așa se vede cabana de sus"
-   ]
-  }
- },
- {
   "data": "2026-12-16T16:17",
   "instagram": {
    "concept": "motive",
@@ -256,6 +219,26 @@
    "tema": "Apus de soare auriu la cabană, cu priveliște și leagăn",
    "texte": [
     "Nu da scroll dacă ți-e dor de un apus fără grabă"
+   ]
+  }
+ },
+ {
+  "data": "2026-12-21T17:15",
+  "instagram": {
+   "concept": "motive",
+   "hook": "salveaza",
+   "format_text": "carduri",
+   "ritm": "respiratie",
+   "tranzitii": "mix",
+   "culoare": "original",
+   "text": "serif_elegant",
+   "final": "ultimul_cadru",
+   "colaj": false,
+   "tema": "Lemn și cărămidă la cabană: de la exterior și grătarul în aer liber, înăuntru la șemineu, până la dormitorul cu priveliște",
+   "texte": [
+    "Dă save pentru sâmbăta cu grătar și prieteni",
+    "Afară grătarul, înăuntru șemineul și masa mare",
+    "Dormitorul cu priveliște e gata. Scrie-ne ACUM!"
    ]
   }
  }
