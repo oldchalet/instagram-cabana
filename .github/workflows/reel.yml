@@ -2,8 +2,11 @@ name: Reel Instagram
 
 on:
   schedule:
-    # 14:00 UTC = 16:00 ora de iarna în România; luni și vineri
-    - cron: "0 14 * * 1,3,5"
+    # Luni, miercuri și vineri. GitHub pornește uneori cu câteva ore întârziere, mai ales la oră fixă,
+    # de aceea pornirea e dimineața, la un minut „ciudat”, iar a doua e doar de rezervă:
+    # dacă prima a făcut deja reel-ul, a doua se oprește singură.
+    - cron: "23 8 * * 1,3,5"    # 10:23 iarna / 11:23 vara
+    - cron: "47 11 * * 1,3,5"   # 13:47 iarna / 14:47 vara (rezervă)
   workflow_dispatch:
     inputs:
       doar_test:
@@ -21,6 +24,8 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.ref_name }}   # mereu ultima versiune, ca să vadă istoricul de la pornirea anterioară
 
       - uses: actions/setup-python@v5
         with:
@@ -61,3 +66,11 @@ jobs:
           git config user.name "bot-instagram"
           git config user.email "bot-instagram@users.noreply.github.com"
           python reel.py
+
+      - name: Clipul de probă (îl descarci din pagina rulării, la „Artifacts”)
+        if: ${{ inputs.doar_test }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: reel-de-proba
+          path: _lucru_reel/*_reel.mp4
+          retention-days: 5
