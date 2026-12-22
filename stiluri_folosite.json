@@ -1,20 +1,5 @@
 [
  {
-  "data": "2026-12-16T16:21",
-  "instagram": {
-   "concept": "poveste",
-   "ritm": "constant",
-   "tranzitii": "mix_uman",
-   "miscare": "panoramic",
-   "culoare": "film_moale",
-   "text": "cutie_tiktok",
-   "animatie": "alunecare",
-   "ordine": "dezvaluire",
-   "final": "fara",
-   "texte": []
-  }
- },
- {
   "data": "2026-12-16T16:44",
   "instagram": {
    "concept": "ora",
@@ -237,6 +222,27 @@
    "tema": "Cer senin și priveliști largi de pe terasele cabanei, o plimbare prin exterior într-o zi însorită",
    "texte": [
     "Așa arată o după-amiază în care nu ai nimic de făcut"
+   ]
+  }
+ },
+ {
+  "data": "2026-12-22T12:23",
+  "instagram": {
+   "concept": "poetic",
+   "hook": "intrebare",
+   "format_text": "pe_cadre",
+   "ritm": "respiratie",
+   "tranzitii": "mix",
+   "culoare": "cald_usor",
+   "text": "minimal",
+   "final": "fara",
+   "colaj": false,
+   "tema": "Sosire la cabana A-frame într-o zi senină: din dronă, înăuntru, până la dormitorul de sub acoperiș",
+   "texte": [
+    "Ai vrea să ajungi aici vineri după muncă?",
+    "Lemn afară, răcoare înăuntru",
+    "Masa stă față în față cu dealul",
+    "Pat mare, liniște mare"
    ]
   }
  }
