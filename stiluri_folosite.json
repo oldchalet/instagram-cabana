@@ -1,27 +1,5 @@
 [
  {
-  "data": "2026-12-16T16:44",
-  "instagram": {
-   "concept": "ora",
-   "hook": "eticheteaza",
-   "ritm": "accelerat",
-   "tranzitii": "taieturi",
-   "miscare": "mixt",
-   "culoare": "cinematic",
-   "text": "editorial",
-   "animatie": "fade",
-   "ordine": "zi_spre_seara",
-   "final": "ultimul_cadru",
-   "texte": [
-    "Trimite-i asta cuiva cu care te-ai legăna la apus",
-    "09:30 — Cafeaua afară, cu pădurea în față",
-    "13:30 — Siestă cu pajiștea în fereastră",
-    "17:00 — Canapea, șemineu și un film",
-    "19:30 — Hai pe la noi, la Bucium"
-   ]
-  }
- },
- {
   "data": "2026-12-16T16:58",
   "instagram": {
    "concept": "motive",
@@ -243,6 +221,32 @@
     "Lemn afară, răcoare înăuntru",
     "Masa stă față în față cu dealul",
     "Pat mare, liniște mare"
+   ]
+  }
+ },
+ {
+  "data": "2026-12-22T14:06",
+  "programat": false,
+  "instagram": {
+   "concept": "poveste",
+   "hook": "trend",
+   "format_text": "carduri",
+   "ritm": "constant",
+   "tranzitii": "taieturi",
+   "culoare": "original",
+   "text": "bold_galben",
+   "final": "ultimul_cadru",
+   "colaj": false,
+   "trend": {
+    "nume": "This is your sign (nudge de rezervare)",
+    "cum": "Pe un singur clip cu cabana pui un text scurt care îi îndeamnă pe oameni să rezerve un weekend.",
+    "exemplu": "Ăsta e semnul să-ți rezervi weekendul la cabană."
+   },
+   "tema": "Seară caldă la cabană: lemn, saună și relaxare, la adăpost de frig",
+   "texte": [
+    "Vineri seara, frigul rămâne afară. Tu rezervă weekendul",
+    "Cafea la bar, apoi saună până uiți de tot",
+    "Pat mare, pătură groasă. Alege-ți weekendul și scrie-ne"
    ]
   }
  }

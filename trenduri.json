@@ -1,0 +1,53 @@
+{
+ "formate": [
+  {
+   "nume": "A girl's version of GTA 6 (text fix pe clipuri rapide)",
+   "cum": "Scrii pe primul cadru o variantă a titlului „GTA 6” adaptată la ce îi entuziasmează pe oameni, apoi pui peste text clipuri scurte și rapide cu cabana.",
+   "exemplu": "GTA 6 pentru cei care iubesc iarna la munte"
+  },
+  {
+   "nume": "What do you want for Christmas? Me:",
+   "cum": "Pe prima imagine scrii întrebarea, dedesubt „Eu:”, apoi arăți pe ritmul sunetului câte un lucru din cabană la fiecare cadru.",
+   "exemplu": "Ce vrei de Crăciun? Eu: o cabană cu șemineu."
+  },
+  {
+   "nume": "I feel like I haven't done much this year",
+   "cum": "Scrii fraza pe primul cadru, apoi arăți câte un clip din cabană pentru fiecare lună sau anotimp, cu etichete de tipul „o zi la cabană în ianuarie”.",
+   "exemplu": "Simt că n-am făcut nimic anul ăsta"
+  },
+  {
+   "nume": "This is your sign (nudge de rezervare)",
+   "cum": "Pe un singur clip cu cabana pui un text scurt care îi îndeamnă pe oameni să rezerve un weekend.",
+   "exemplu": "Ăsta e semnul să-ți rezervi weekendul la cabană."
+  },
+  {
+   "nume": "December really said…",
+   "cum": "Începi cu „Decembrie a zis…” pe primul cadru, apoi arăți clipuri cu zăpadă, foc în șemineu și liniște la cabană.",
+   "exemplu": "Decembrie a zis: hai la zăpadă, șemineu și liniște."
+  },
+  {
+   "nume": "Genie, you have 4 wishes",
+   "cum": "Primul cadru spune că geniul îți îndeplinește patru dorințe, apoi urmează patru clipuri marcate „Dorința 1” până la „Dorința 4”, câte unul pe beat.",
+   "exemplu": "Geniule, am 4 dorințe: zăpadă, șemineu, liniște, vedere la munte."
+  }
+ ],
+ "sunete": [
+  {
+   "titlu": "Hot Cocoa Swing – Peaceful Reveries",
+   "sursa": "https://www.socialpilot.co/blog/instagram-reels-trends"
+  },
+  {
+   "titlu": "My Moon My Man – Finneas",
+   "sursa": "https://newengen.com/insights/tiktok-trends/"
+  },
+  {
+   "titlu": "Rockin' Around The Christmas Tree – Brenda Lee",
+   "sursa": "https://www.revid.ai/viral-tiktok-songs"
+  },
+  {
+   "titlu": "My Starlight Angel – Martina Beckley",
+   "sursa": "https://buffer.com/resources/trending-songs-tiktok/"
+  }
+ ],
+ "data": "2026-12-22"
+}
