@@ -12,6 +12,8 @@ Cum e făcut clipul (după exemplele de edit Old Chalet):
     primul text e mereu un hook; textele nu se repetă de la un clip la altul
 
 Variația de la un clip la altul se ține minte în stiluri_folosite.json.
+O dată pe săptămână caută pe web formatele și sunetele în trend (trenduri.json);
+se oprește cu "trenduri_web": false în setari.json.
 
 Mod (setari.json, "mod_reel"):
   - "telegram": trimite clipul, descrierea și hashtag-urile pe Telegram
@@ -41,6 +43,10 @@ LUCRU = ROOT / "_lucru_reel"
 MUZICA = ROOT / "muzica"
 GATA = ROOT / "gata_de_postat"
 ISTORIC_STILURI = ROOT / "stiluri_folosite.json"
+TRENDURI = ROOT / "trenduri.json"
+ZILE_TRENDURI = 7                 # cât e valabilă o căutare de trenduri
+ORE_INTRE_PROGRAMATE = 20         # a doua pornire programată din aceeași zi e doar de rezervă
+STOC_MINIM = 15                   # sub atâtea fișiere rămase, primești un avertisment pe Telegram
 FOLDER_REELS = "Reels"
 MIN_CADRE, MAX_CADRE, MAX_CANDIDATI = 3, 5, 14
 FPS = 30
@@ -169,8 +175,142 @@ UNGHIURI = [
 ]
 
 
+# expresii care s-au repetat prea des în descrierile trimise până acum
+EXPRESII_TOCITE = ["La cabana A-frame din Bucium, Iași", "fără grabă", "fără să te grăbești", "nu te grăbește nimeni",
+                   "cu priveliștea în față", "nimic de bifat", "nu te uiți la ceas", "agitația orașului",
+                   "ritmul orașului", "serile se prelungesc", "alege-ți datele", "o pauză adevărată"]
+
+
 def log(mesaj):
     print(mesaj, flush=True)
+
+
+# ---------------------------------------------------------------- data, anotimp, ocazii
+def acum_ro():
+    try:
+        from zoneinfo import ZoneInfo
+        return datetime.datetime.now(ZoneInfo("Europe/Bucharest"))
+    except Exception:          # fără baza de fusuri orare: ora calculatorului
+        return datetime.datetime.now()
+
+
+def paste_ortodox(an):
+    a, b, c = an % 4, an % 7, an % 19
+    d = (19 * c + 15) % 30
+    e = (2 * a + 4 * b - d + 34) % 7
+    luna, zi = divmod(d + e + 114, 31)
+    return datetime.date(an, luna, zi + 1) + datetime.timedelta(days=13)
+
+
+def anotimp(zi):
+    return ["iarnă", "primăvară", "vară", "toamnă"][zi.month % 12 // 3]
+
+
+def ocazii_apropiate(zi, zile=24):
+    """Sărbătorile și weekendurile lungi din următoarele zile."""
+    rez = []
+    for an in (zi.year, zi.year + 1):
+        paste = paste_ortodox(an)
+        lista = [("Valentine's Day", datetime.date(an, 2, 14)), ("Dragobete", datetime.date(an, 2, 24)),
+                 ("8 Martie", datetime.date(an, 3, 8)), ("Paște", paste), ("1 Mai", datetime.date(an, 5, 1)),
+                 ("Rusalii", paste + datetime.timedelta(days=49)), ("1 Iunie", datetime.date(an, 6, 1)),
+                 ("Sfânta Maria", datetime.date(an, 8, 15)), ("Sfânta Parascheva", datetime.date(an, 10, 14)),
+                 ("Sfântul Andrei", datetime.date(an, 11, 30)), ("1 Decembrie", datetime.date(an, 12, 1)),
+                 ("Crăciun", datetime.date(an, 12, 25)), ("Revelion", datetime.date(an, 12, 31))]
+        rez += [(nume, (d - zi).days) for nume, d in lista if 1 <= (d - zi).days <= zile]
+    return sorted(rez, key=lambda x: x[1])
+
+
+def context_data():
+    zi = acum_ro().date()
+    ocazii = ", ".join(f"{nume} (peste {n} zile)" for nume, n in ocazii_apropiate(zi))
+    return (f"Azi e {zi:%d.%m.%Y}, deci acum e {anotimp(zi)}. "
+            + (f"Urmează: {ocazii}. Poți folosi cel mult o ocazie, doar dacă se potrivește firesc cu imaginile. " if ocazii else "")
+            + "Nu scrie ca și cum acum ar fi alt anotimp (de exemplu „vara aceasta” în decembrie), "
+              "chiar dacă imaginile sunt din alt anotimp. Nu afirma că mai sunt locuri libere și nu inventa oferte sau prețuri.")
+
+
+# ---------------------------------------------------------------- trenduri de pe Reels/TikTok
+def scurt(x, n):
+    return " ".join(str(x or "").split())[:n]
+
+
+def citeste_trenduri(raspuns):
+    """Păstrează din răspuns doar câmpurile așteptate, scurte. Textul vine de pe web, deci nu e de încredere."""
+    date = json_din_text(raspuns)
+    if not isinstance(date, dict):
+        return None
+    formate = [{"nume": scurt(f.get("nume"), 60), "cum": scurt(f.get("cum"), 220), "exemplu": scurt(f.get("exemplu"), 100)}
+               for f in date.get("formate") or [] if isinstance(f, dict) and f.get("cum") and f.get("exemplu")]
+    sunete = [{"titlu": scurt(s.get("titlu"), 90), "sursa": scurt(s.get("sursa"), 300)}
+              for s in date.get("sunete") or []
+              if isinstance(s, dict) and s.get("titlu") and str(s.get("sursa", "")).startswith("https://")]
+    return {"formate": formate[:6], "sunete": sunete[:4]} if formate or sunete else None
+
+
+def cauta_trenduri():
+    """Caută pe web formatele și sunetele în trend. O căutare e valabilă ZILE_TRENDURI zile."""
+    if not p.SETARI.get("trenduri_web", True):
+        return {}
+    azi = acum_ro().date()
+    try:
+        vechi = json.loads(TRENDURI.read_text(encoding="utf-8"))
+        if 0 <= (azi - datetime.date.fromisoformat(vechi["data"])).days < ZILE_TRENDURI:
+            return vechi
+    except (OSError, ValueError, KeyError, TypeError):
+        pass
+    cheie = os.environ.get("ANTHROPIC_API_KEY")
+    if not cheie:
+        return {}
+    cerere = (
+        f"Azi e {azi:%d.%m.%Y}. Caută ce e în trend ACUM pe Instagram Reels și TikTok: formate de text de pe primul cadru "
+        "și sunete, potrivite pentru o cabană de închiriat din România. Folosește doar surse din ultimele 6 săptămâni. "
+        "Alege formate care merg cu poze și clipuri simple, fără oameni care vorbesc, dansează sau joacă o scenă. "
+        "Adaptează fiecare format în română naturală. Nu inventa: dacă nu găsești destule, pune mai puține.\n"
+        'Răspunsul final e DOAR JSON: {"formate": [{"nume": "numele trendului", "cum": "cum se scrie textul, o propoziție", '
+        '"exemplu": "exemplu în română pentru o cabană, maximum 10 cuvinte"}], '
+        '"sunete": [{"titlu": "piesă – artist", "sursa": "linkul https al paginii unde ai găsit-o"}]}. '
+        "Maximum 6 formate și 4 sunete.")
+    mesaje = [{"role": "user", "content": cerere}]
+    try:
+        for _ in range(3):      # API-ul poate face pauză la căutări lungi (pause_turn); atunci se continuă
+            r = requests.post(
+                "https://api.anthropic.com/v1/messages",
+                headers={"x-api-key": cheie, "anthropic-version": "2023-06-01", "content-type": "application/json"},
+                json={"model": p.SETARI.get("model_ai", "claude-sonnet-5-5"), "max_tokens": 6000, "messages": mesaje,
+                      "tools": [{"type": "web_search_20250305", "name": "web_search", "max_uses": 4}]},
+                timeout=240)
+            if r.status_code != 200:
+                log(f"! Căutarea de trenduri nu a mers ({r.status_code}): {r.text[:200]}")
+                return {}
+            d = r.json()
+            if d.get("stop_reason") != "pause_turn":
+                break
+            mesaje.append({"role": "assistant", "content": d["content"]})
+        bucati = d.get("content", [])
+        ultima = max((i for i, b in enumerate(bucati) if b.get("type") == "web_search_tool_result"), default=-1)
+        rez = citeste_trenduri("".join(b.get("text", "") for b in bucati[ultima + 1:] if b.get("type") == "text"))
+    except (requests.RequestException, ValueError, KeyError) as e:
+        log(f"! Căutarea de trenduri nu a mers: {e}")
+        return {}
+    if not rez:
+        log("! Nu am găsit trenduri clare. Folosesc formatele de bază.")
+        return {}
+    rez["data"] = azi.isoformat()
+    if not p.DOAR_TEST:
+        TRENDURI.write_text(json.dumps(rez, ensure_ascii=False, indent=1), encoding="utf-8")
+    log("Trenduri găsite: " + "; ".join(f["nume"] for f in rez["formate"]))
+    return rez
+
+
+def pune_trend(reteta, trenduri):
+    """La jumătate din clipuri, hook-ul folosește un format în trend care nu a mai fost folosit recent."""
+    folosite = {((r.get("instagram") or {}).get("trend") or {}).get("nume") for r in stiluri_recente()}
+    libere = [f for f in trenduri.get("formate", []) if f["nume"] not in folosite]
+    if libere and random.random() < 0.5:
+        reteta["trend"] = random.choice(libere)
+        reteta["hook"] = "trend"
+    return reteta
 
 
 def stil_tiktok_activ():
@@ -186,8 +326,25 @@ def stiluri_recente():
 
 def salveaza_stiluri(retete):
     lista = stiluri_recente()
-    lista.append({"data": datetime.datetime.now().isoformat(timespec="minutes"), **retete})
+    lista.append({"data": datetime.datetime.now().isoformat(timespec="minutes"),
+                  "programat": PORNIT_DE_PROGRAM, **retete})
     ISTORIC_STILURI.write_text(json.dumps(lista[-12:], ensure_ascii=False, indent=1), encoding="utf-8")
+
+
+PORNIT_DE_PROGRAM = os.environ.get("GITHUB_EVENT_NAME") == "schedule"
+
+
+def deja_facut_azi():
+    """True dacă pornirea programată de mai devreme a făcut deja reel-ul (pornirile manuale nu contează)."""
+    acum = datetime.datetime.now()
+    for r in stiluri_recente():
+        try:
+            ore = (acum - datetime.datetime.fromisoformat(r["data"])).total_seconds() / 3600
+        except (KeyError, ValueError):
+            continue
+        if r.get("programat") and 0 <= ore < ORE_INTRE_PROGRAMATE:
+            return True
+    return False
 
 
 def alege(optiuni, evitate=(), ponderi=None):
@@ -295,7 +452,9 @@ def alege_cadrele_ai(candidati, reteta):
         "PASUL 1 – TEMA: alege o temă comună, astfel încât toate cadrele să pară din ACELAȘI context, "
         "ca și cum ar fi fost filmate în aceeași zi. De exemplu: aceeași lumină (toate ziua / toate apus / toate seara), "
         "același anotimp (nu amesteca zăpada cu verdeața), același spațiu sau o plimbare logică prin cabană "
-        "(de afară înăuntru). Nu amesteca poze de zi cu poze de noapte, sau iarna cu vara.\n"
+        "(de afară înăuntru). Nu amesteca poze de zi cu poze de noapte, sau iarna cu vara. "
+        f"Acum e {anotimp(acum_ro().date())}: dacă ai cel puțin 4 cadre potrivite cu anotimpul de acum sau neutre "
+        "(interior, șemineu, seară), alege tema dintre ele. Altfel, alege cea mai frumoasă temă disponibilă.\n"
         "PASUL 2 – CADRELE: alege exact 5 cadre din tema aceea (4 dacă nu găsești 5 potrivite; minimum 3). "
         "Fără cadre aproape identice. Dacă există clipuri video potrivite temei, include cel puțin unul.\n"
         "PASUL 3 – DESCHIDEREA: primul cadru e cel care oprește scroll-ul. Alege-l pe cel mai spectaculos din temă "
@@ -374,6 +533,43 @@ def curata_text(t, maxim_cuvinte):
     return t
 
 
+def citeste_variante(raspuns, k):
+    """Variantele de text valide: complete, destul de scurte și fără clișee interzise."""
+    date = json_din_text(raspuns)
+    bune = []
+    for v in (date.get("variante") if isinstance(date, dict) else None) or []:
+        brute = v.get("texte") if isinstance(v, dict) else None
+        if not isinstance(brute, list) or len(brute) != k:
+            continue
+        texte = [curata_text(t, 12 if j == 0 else 10) for j, t in enumerate(brute)]
+        cu_cliseu = any(c in t.lower() for c in CLISEE_INTERZISE for t in texte)
+        if texte[0] and texte[-1] and sum(bool(t) for t in texte) >= k - 1 and not cu_cliseu:
+            bune.append(texte)
+    return bune
+
+
+def alege_varianta(variante, hook_cum, tema):
+    """Un „redactor” separat alege varianta care sună cel mai natural. None dacă nu e nicio variantă bună."""
+    if not variante:
+        return None
+    if len(variante) == 1:
+        return variante[0]
+    lista = "\n".join(f"{i}. " + " / ".join(t or "(fără text)" for t in v) for i, v in enumerate(variante, 1))
+    date = json_din_text(ai([{"type": "text", "text":
+        "Ești un redactor exigent. Alege textul de pe ecran pentru un Reel cu o cabană de închiriat.\n"
+        f"Tema imaginilor: {tema}\nFormatul cerut pentru primul text: {hook_cum}\nVARIANTE:\n{lista}\n"
+        "Criterii, în ordine: română corectă; sună ca un om, nu ca o reclamă sau ca un AI; primul text te face să rămâi; "
+        "e concret; ai trimite clipul unui prieten.\n"
+        'Răspunde DOAR cu JSON: {"alegere": numărul variantei}'}], max_tokens=1500))
+    try:
+        ales = int(date["alegere"]) - 1
+        if 0 <= ales < len(variante):
+            return variante[ales]
+    except (TypeError, ValueError, KeyError):
+        pass
+    return variante[0]
+
+
 def intervale_text(format_text, n):
     """Pe ce cadre stă fiecare text: listă de (primul_cadru, ultimul_cadru)."""
     if format_text == "o_linie" or n < 3:
@@ -391,7 +587,11 @@ def texte_reel(cadre, note_text, platforma, reteta):
     n = len(cadre)
     intervale = intervale_text(reteta["format_text"], n)
     k = len(intervale)
-    hook_cum, hook_ex, hook_rezerva = HOOKURI[reteta.get("hook", "pov")]
+    if reteta.get("trend"):
+        hook_cum, hook_ex = reteta["trend"]["cum"], reteta["trend"]["exemplu"]
+        hook_rezerva = random.choice(list(HOOKURI.values()))[2]
+    else:
+        hook_cum, hook_ex, hook_rezerva = HOOKURI.get(reteta.get("hook"), HOOKURI["pov"])
     tema = reteta.get("tema") or "(nespecificată)"
 
     if reteta["format_text"] == "o_linie" or k == 1:
@@ -427,6 +627,8 @@ def texte_reel(cadre, note_text, platforma, reteta):
         "(nu vorbi de zăpadă pe poze de vară, de seară pe poze de zi).",
         "Folosește doar informații adevărate: " + p.SETARI.get("despre_cabana", "")
         + ". Locație: " + p.SETARI.get("locatie", "") + ".",
+        "Fii concret: un moment pe care omul și-l poate imagina bate orice adjectiv. Română corectă, cu diacritice.",
+        context_data(),
     ]
     if recente:
         reguli.append("TEXTE FOLOSITE ÎN CLIPURILE RECENTE – nu le repeta, nu le reformula și nu începe "
@@ -442,8 +644,14 @@ def texte_reel(cadre, note_text, platforma, reteta):
             f"SARCINA: {sarcina}\nREGULI:\n" + "\n".join("- " + r_ for r_ in reguli)
             + "\nNote de la proprietar: " + (note_text or "(niciuna)"))
 
-    lista = citeste_texte(ai(imagini + [{"type": "text", "text": baza +
-        f'\nRăspunde DOAR cu JSON: {{"texte": [{k} text{"e" if k > 1 else ""}]}}'}]), k)
+    # întâi 3 variante diferite, din care o a doua întrebare o alege pe cea mai bună
+    lista = alege_varianta(citeste_variante(ai(imagini + [{"type": "text", "text": baza +
+        "\nScrie 3 VARIANTE cu idei cu adevărat diferite, nu aceeași idee reformulată."
+        f'\nRăspunde DOAR cu JSON: {{"variante": [{{"texte": [{k} text{"e" if k > 1 else ""}]}}, '
+        f'{{"texte": [...]}}, {{"texte": [...]}}]}}'}]), k), hook_cum, tema)
+    if lista is None:
+        lista = citeste_texte(ai(imagini + [{"type": "text", "text": baza +
+            f'\nRăspunde DOAR cu JSON: {{"texte": [{k} text{"e" if k > 1 else ""}]}}'}]), k)
     if lista is None:
         log("! Textele nu au venit în format JSON. Le cer încă o dată, rând cu rând.")
         lista = citeste_texte(ai(imagini + [{"type": "text", "text": baza +
@@ -485,6 +693,11 @@ def descriere_reel(note_text: str, texte: list, platforma: str, concept: str):
         "Dacă le menționezi, fă-o cel mult o dată, în treacăt, și doar dacă se leagă de unghiul ales.\n"
         "- Nu repeta fraze, expresii sau îndemnuri din descrierile de mai jos.\n"
         "- Începe și încheie diferit față de descrierile anterioare.\n"
+        "- Expresii tocite, folosite prea des până acum, pe care NU le mai folosi: " + "; ".join(EXPRESII_TOCITE) + ".\n"
+        "- Spune o singură dată unde e cabana, de fiecare dată altfel (de exemplu „în Bucium, lângă Iași”, "
+        "„la noi, la Old Chalet”).\n"
+        f"- {context_data()}\n"
+        "- Română corectă, cu diacritice. Recitește textul înainte să răspunzi.\n"
         + ("DESCRIERI ANTERIOARE (nu le repeta):\n- " + "\n- ".join(anterioare) + "\n" if anterioare else "")
         + "\n"
     )
@@ -594,6 +807,12 @@ def video_ecran_intreg(cale: Path) -> bool:
         return False
 
 
+# culori video standard (BT.709, gama limitată): fără ele, playerele și rețelele pot schimba contrastul și nuanțele
+ETICHETA_CULORI = "setparams=range=tv:colorspace=bt709:color_primaries=bt709:color_trc=bt709"
+CULORI_POZA = f"scale=in_range=pc:out_range=tv:in_color_matrix=bt601:out_color_matrix=bt709,{ETICHETA_CULORI}"
+CULORI_VIDEO = f"scale=out_range=tv:out_color_matrix=bt709,{ETICHETA_CULORI}"
+
+
 def filtru_hdr(hdr):
     if not hdr:
         return ""
@@ -619,8 +838,28 @@ def pregateste_poza(sursa: Path, dest: Path) -> Path:
     return dest
 
 
-def captura_video(sursa: Path, dest: Path, durata: float, hdr: bool, orizontal=True) -> Path:
-    t = min(1.5, max(0.0, durata / 2))
+def cel_mai_bun_moment(sursa: Path, i: int, durata: float, hdr: bool, orizontal: bool):
+    """Pentru clipurile lungi: compară 3 momente și îl păstrează pe cel mai reușit vizual.
+    Întoarce (captura, secunda)."""
+    momente = [min(1.5, max(0.0, durata / 2))]
+    if durata >= 6:
+        momente += [durata * 0.45, durata * 0.75]
+    variante = []
+    for k, t in enumerate(momente):
+        try:
+            c = captura_video(sursa, LUCRU / f"cadru_{i}_{k}.jpg", durata, hdr, orizontal, t)
+            variante.append((scor_vizual(c), c, t))
+        except (RuntimeError, OSError):
+            continue
+    if not variante:
+        raise RuntimeError(f"Nu pot citi clipul {sursa.name}.")
+    _, c, t = max(variante, key=lambda v: v[0])
+    return c, t
+
+
+def captura_video(sursa: Path, dest: Path, durata: float, hdr: bool, orizontal=True, t=None) -> Path:
+    if t is None:
+        t = min(1.5, max(0.0, durata / 2))
     ruleaza(["ffmpeg", "-y", "-hide_banner", "-loglevel", "error", "-ss", f"{t:.2f}", "-i", str(sursa),
              "-frames:v", "1", "-filter_complex",
              filtru_hdr(hdr) + (FILTRU_ORIZONTAL if orizontal else FILTRU_VERTICAL),
@@ -669,14 +908,16 @@ def randeaza_segment(cadru, durata, dest: Path) -> Path:
     if cadru["tip"] == "video":
         src_durata, hdr = cadru["durata"], cadru["hdr"]
         start = 0.5 if src_durata >= durata + 0.8 else max(0.0, (src_durata - durata) / 2)
+        if cadru.get("moment") is not None and src_durata >= durata + 0.8:   # momentul cel mai reușit din clip
+            start = min(max(0.3, cadru["moment"] - 0.8), src_durata - durata - 0.3)
         incadrare = FILTRU_VERTICAL if cadru.get("ecran_intreg") else FILTRU_INTREG
         vf = (filtru_hdr(hdr) + f"fps={FPS}," + incadrare + ","
-              f"setsar=1,tpad=stop_mode=clone:stop_duration={durata + 1},format=yuv420p")
+              f"{CULORI_VIDEO},setsar=1,tpad=stop_mode=clone:stop_duration={durata + 1},format=yuv420p")
         ruleaza(["ffmpeg", "-y", "-hide_banner", "-loglevel", "error", "-ss", f"{start:.2f}",
                  "-i", str(cadru["sursa"]), "-filter_complex", vf, "-frames:v", str(N), *comun, str(dest)])
         return dest
     ruleaza(["ffmpeg", "-y", "-hide_banner", "-loglevel", "error", "-loop", "1", "-framerate", str(FPS),
-             "-i", str(cadru["cadru"]), "-vf", "setsar=1,format=yuv420p", "-frames:v", str(N), *comun, str(dest)])
+             "-i", str(cadru["cadru"]), "-vf", f"{CULORI_POZA},setsar=1,format=yuv420p", "-frames:v", str(N), *comun, str(dest)])
     return dest
 
 
@@ -967,7 +1208,8 @@ def monteaza(cadre, carduri, reteta, platforma, iesire: Path, prefix: str):
         ultimul = f"o{k}"
         idx += 1
 
-    harti = ["-map", f"[{ultimul}]"]
+    filtre.append(f"[{ultimul}]format=yuv420p,{ETICHETA_CULORI}[final]")
+    harti = ["-map", "[final]"]
     audio = []
     muzica = alege_muzica()
     if muzica:
@@ -1094,9 +1336,9 @@ def pregateste_candidati(candidati_drive, drive):
                 log(f"! Clipul {f['name']} e prea scurt, îl sar.")
                 continue
             intreg = video_ecran_intreg(src)
-            c = captura_video(src, LUCRU / f"cadru_{i}.jpg", durata, hdr, orizontal=not intreg)
+            c, moment = cel_mai_bun_moment(src, i, durata, hdr, orizontal=not intreg)
             rez.append({"f": f, "tip": "video", "sursa": src, "cadru": c, "durata": durata, "hdr": hdr,
-                        "ecran_intreg": intreg})
+                        "ecran_intreg": intreg, "moment": moment})
         else:
             c = pregateste_poza(src, LUCRU / f"cadru_{i}.jpg")
             rez.append({"f": f, "tip": "poza", "cadru": c, "original": src})
@@ -1104,7 +1346,42 @@ def pregateste_candidati(candidati_drive, drive):
     return rez
 
 
+def esantion(media):
+    """Candidații pentru AI: cel mult 5 clipuri filmate (atrag mai mult decât pozele), restul poze."""
+    media = random.sample(media, len(media))
+    clipuri = [f for f in media if Path(f["name"]).suffix.lower() in EXT_VIDEO]
+    poze = [f for f in media if f not in clipuri]
+    alese = clipuri[:5] + poze[:MAX_CANDIDATI - min(5, len(clipuri))]
+    alese += clipuri[5:5 + MAX_CANDIDATI - len(alese)]
+    return random.sample(alese, len(alese))
+
+
+def anunta(text):
+    """Mesaj pe Telegram către proprietar. Nu oprește programul dacă nu merge."""
+    if p.DOAR_TEST or p.SETARI.get("mod_reel") != "telegram":
+        return
+    try:
+        telegram_trimite("sendMessage", {"chat_id": os.environ["TELEGRAM_CHAT_ID"].strip(), "text": text,
+                                         "disable_web_page_preview": "true"})
+    except Exception as e:
+        log(f"! Nu am putut trimite anunțul pe Telegram ({type(e).__name__}).")
+
+
+def anunt_final(trenduri, ramase):
+    parti = []
+    if trenduri.get("sunete"):
+        parti.append("🎵 Sunete de încercat (verifică în aplicație că sunt încă în trend):\n"
+                     + "\n".join(f"• {s['titlu']}\n  {s['sursa']}" for s in trenduri["sunete"]))
+    if ramase < STOC_MINIM:
+        parti.append(f"📷 Au mai rămas {ramase} poze și clipuri în folderul „{FOLDER_REELS}”, "
+                     f"adică pentru cel mult {ramase // MAX_CADRE} reels. Adaugă altele, mai ales clipuri filmate vertical.")
+    return "\n\n".join(parti)
+
+
 def main():
+    if PORNIT_DE_PROGRAM and deja_facut_azi():
+        log("Reel-ul de azi a fost deja făcut de pornirea programată de mai devreme. Nu mai fac altul.")
+        return
     mod = p.SETARI.get("mod_reel", "auto")
     drive = p.Drive()
     principal = os.environ["DRIVE_FOLDER_ID"].strip()
@@ -1115,14 +1392,16 @@ def main():
     media = [f for f in fisiere if Path(f["name"]).suffix.lower() in p.EXTENSII | EXT_VIDEO]
     if len(media) < MIN_CADRE:
         log(f"Sunt mai puțin de {MIN_CADRE} poze sau clipuri în „{FOLDER_REELS}”. Nu fac clipul acum.")
+        anunta(f"📷 Nu am făcut reel azi: în folderul „{FOLDER_REELS}” sunt doar {len(media)} poze sau clipuri. Adaugă altele.")
         return
     LUCRU.mkdir(exist_ok=True)
-    candidati = pregateste_candidati(random.sample(media, min(len(media), MAX_CANDIDATI)), drive)
+    candidati = pregateste_candidati(esantion(media), drive)
     if len(candidati) < MIN_CADRE:
         log("Nu sunt destule cadre utilizabile. Nu fac clipul acum.")
         return
 
-    reteta_ig = alege_reteta("instagram")
+    trenduri = cauta_trenduri()
+    reteta_ig = pune_trend(alege_reteta("instagram"), trenduri)
     cadre, tema = alege_cadrele_ai(candidati, reteta_ig)
     reteta_ig["tema"] = tema
     alese = [c["f"] for c in cadre]
@@ -1157,6 +1436,9 @@ def main():
                 log(f"! Nu am putut muta {f['name']} în „Postate”: {e}")
         p.adauga_in_istoric(variante[0][1].name, ",".join(f["id"] for f in alese), "telegram", variante[0][2])
         p.commit_si_push(f"Istoric reel: {variante[0][1].name}")
+        final = anunt_final(trenduri, len(media) - len(alese))
+        if final:
+            anunta(final)
         return
 
     # manual și auto: doar varianta Instagram
@@ -1204,4 +1486,9 @@ def main():
 
 
 if __name__ == "__main__":
-    main()
+    try:
+        main()
+    except Exception as e:
+        anunta(f"⚠️ Reel-ul de azi nu a ieșit ({type(e).__name__}). "
+               "Detaliile sunt în GitHub, la Actions → Reel Instagram.")
+        raise
