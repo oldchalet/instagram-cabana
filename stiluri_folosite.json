@@ -1,27 +1,5 @@
 [
  {
-  "data": "2026-12-16T22:03",
-  "instagram": {
-   "concept": "intrebare",
-   "hook": "salveaza",
-   "ritm": "constant",
-   "tranzitii": "mix_uman",
-   "miscare": "panoramic",
-   "culoare": "film_moale",
-   "text": "serif_elegant",
-   "animatie": "cuvinte",
-   "ordine": "dezvaluire",
-   "final": "fara",
-   "texte": [
-    "Salvează pentru weekendul în care vrei dealuri, nu notificări",
-    "Unde te trezești cu dealurile în fereastră?",
-    "Sus, sub grinzi vechi de lemn",
-    "Somn adânc, sub acoperișul înclinat",
-    "Cafeaua pe terasă, cu Bucium la picioare"
-   ]
-  }
- },
- {
   "data": "2026-12-18T18:40",
   "instagram": {
    "concept": "poveste",
@@ -246,6 +224,29 @@
     "POV: masa de Crăciun, cu priveliște",
     "tu, cu cana în mână, pe scară",
     "POV: dormi până se face ziuă"
+   ]
+  }
+ },
+ {
+  "data": "2026-12-24T12:20",
+  "programat": false,
+  "instagram": {
+   "concept": "intrebare",
+   "hook": "trend",
+   "format_text": "o_linie",
+   "ritm": "respiratie",
+   "tranzitii": "fin",
+   "text": "bold_alb",
+   "final": "fara",
+   "trend": {
+    "nume": "Genie, you have 4 wishes",
+    "cum": "Primul cadru spune că geniul îți îndeplinește patru dorințe, apoi urmează patru clipuri marcate „Dorința 1” până la „Dorința 4”, câte unul pe beat.",
+    "exemplu": "Geniule, am 4 dorințe: zăpadă, șemineu, liniște, vedere la munte."
+   },
+   "format": "9:16",
+   "tema": "Seară aurie de vară la cabană: de la priveliștea de afară, prin bucătăria de vară, până în interiorul cu lemn și grinzi",
+   "texte": [
+    "Geniule, îmi dai 4 dorințe? Apus, jar, lemn, liniște"
    ]
   }
  }
