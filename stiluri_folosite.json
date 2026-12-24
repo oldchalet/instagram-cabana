@@ -1,27 +1,5 @@
 [
  {
-  "data": "2026-12-18T18:40",
-  "instagram": {
-   "concept": "poveste",
-   "hook": "asa_arata",
-   "ritm": "accelerat",
-   "tranzitii": "taieturi",
-   "miscare": "mixt",
-   "culoare": "auriu_cald",
-   "text": "editorial",
-   "animatie": "fade",
-   "ordine": "zi_spre_seara",
-   "final": "ultimul_cadru",
-   "texte": [
-    "Așa arată sosirea într-un weekend departe de oraș",
-    "Ne bucurăm de grădină până pică soarele",
-    "Seara, lemnul și lumina ne țin înăuntru",
-    "Grătarul se aprinde, nimeni nu se grăbește",
-    "Vino și tu la cabană, în Bucium"
-   ]
-  }
- },
- {
   "data": "2026-12-18T18:43",
   "instagram": {
    "concept": "ora",
@@ -247,6 +225,26 @@
    "tema": "Seară aurie de vară la cabană: de la priveliștea de afară, prin bucătăria de vară, până în interiorul cu lemn și grinzi",
    "texte": [
     "Geniule, îmi dai 4 dorințe? Apus, jar, lemn, liniște"
+   ]
+  }
+ },
+ {
+  "data": "2026-12-24T12:31",
+  "programat": false,
+  "instagram": {
+   "concept": "poveste",
+   "hook": "prieteni",
+   "format_text": "carduri",
+   "ritm": "respiratie",
+   "tranzitii": "fin",
+   "text": "serif_elegant",
+   "final": "card",
+   "format": "3:4",
+   "tema": "Zi senină pe deal: de la fațada A-frame și priveliștea din curte, prin living cu șemineu, până la dormitorul din lemn",
+   "texte": [
+    "Sub acoperișul A-frame, loc la masă pentru șase",
+    "Șemineu, bucătărie, grătar și terasă",
+    "Rezervă pentru grupul vostru: link în bio"
    ]
   }
  }
