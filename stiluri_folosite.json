@@ -1,27 +1,5 @@
 [
  {
-  "data": "2026-12-16T16:58",
-  "instagram": {
-   "concept": "motive",
-   "hook": "pov",
-   "ritm": "respiratie",
-   "tranzitii": "dizolvari",
-   "miscare": "lin",
-   "culoare": "natural_clar",
-   "text": "minimal",
-   "animatie": "alunecare",
-   "ordine": "clasic",
-   "final": "card",
-   "texte": [
-    "POV: ai ajuns în cabana de sub pădure, la apus",
-    "1. Priveliște peste Bucium de pe terasă",
-    "2. Parcare privată, drum scurt până în cabană",
-    "3. Living larg, cu masă mare și vedere",
-    "4. Seara, geamurile luminate arată ca un felinar"
-   ]
-  }
- },
- {
   "data": "2026-12-16T22:03",
   "instagram": {
    "concept": "intrebare",
@@ -247,6 +225,27 @@
     "Vineri seara, frigul rămâne afară. Tu rezervă weekendul",
     "Cafea la bar, apoi saună până uiți de tot",
     "Pat mare, pătură groasă. Alege-ți weekendul și scrie-ne"
+   ]
+  }
+ },
+ {
+  "data": "2026-12-24T12:13",
+  "programat": false,
+  "instagram": {
+   "concept": "pov",
+   "hook": "nu_pare",
+   "format_text": "pe_cadre",
+   "ritm": "constant",
+   "tranzitii": "fin",
+   "text": "clasic_alb",
+   "final": "card",
+   "format": "3:4",
+   "tema": "Interior cald cu grinzi aparente: de la living și șemineu, pe scara de lemn, până la dormitor",
+   "texte": [
+    "Ai zice că ești departe, dar ești în Iași",
+    "POV: masa de Crăciun, cu priveliște",
+    "tu, cu cana în mână, pe scară",
+    "POV: dormi până se face ziuă"
    ]
   }
  }
