@@ -9,8 +9,8 @@ Cum e făcut clipul (după exemplele de edit Old Chalet):
   - toate cadrele unui clip au ACELAȘI format (doar 3:4, doar 9:16 etc.), ca trecerea dintre ele să nu se simtă
   - pozele stau fixe; clipurile filmate își păstrează mișcarea lor
   - treceri line, lungi, dintr-un cadru în altul (fără tăieturi sec, „swipe”-uri sau colaje)
-  - textul: un singur text pe tot clipul, o mini-poveste în 3 carduri, sau text pe fiecare cadru;
-    primul text e mereu un hook; textele nu se repetă de la un clip la altul
+  - primul cadru e ales separat, prin concurs, dintre toți candidații; restul clipului se construiește în jurul lui
+  - textul vinde: beneficiu -> ofertă concretă -> îndemn la rezervare; nu se repetă de la un clip la altul
 
 Variația de la un clip la altul se ține minte în stiluri_folosite.json.
 O dată pe săptămână caută pe web formatele și sunetele în trend (trenduri.json);
@@ -49,7 +49,7 @@ ZILE_TRENDURI = 7                 # cât e valabilă o căutare de trenduri
 ORE_INTRE_PROGRAMATE = 20         # a doua pornire programată din aceeași zi e doar de rezervă
 STOC_MINIM = 15                   # sub atâtea fișiere rămase, primești un avertisment pe Telegram
 FOLDER_REELS = "Reels"
-MIN_CADRE, MAX_CADRE, MAX_CANDIDATI = 3, 5, 14
+MIN_CADRE, MAX_CADRE, MAX_CANDIDATI = 3, 5, 18
 FPS = 30
 W, H = 1080, 1920
 EXT_VIDEO = {".mp4", ".mov", ".m4v"}
@@ -81,40 +81,46 @@ CONCEPTE = {
     "poetic": "Fraze scurte, calde și liniștite, ca niște gânduri. Fără clișee de agenție de turism.",
     "minimal": "Unul până la trei cuvinte pe cadru, ca niște etichete elegante. Mult spațiu, puține cuvinte.",
 }
-# formate de hook pentru primul cadru (inspirate din formatele care circulă pe Reels/TikTok)
-# id: (cum se scrie, exemplu, text de rezervă dacă AI-ul nu răspunde)
+# unghiuri de vânzare. id: (ce trebuie să transmită primul text, scenariu model: beneficiu, ofertă, îndemn)
+# Scenariile sunt model de calitate pentru AI și text de rezervă dacă AI-ul nu dă ceva destul de bun.
 HOOKURI = {
-    "pov": ("Începe cu „POV:” și descrie situația celui care e acolo, la persoana a doua.",
-            "POV: ai închis laptopul și ai fugit din oraș", "POV: weekendul tău începe aici"),
-    "cand": ("Începe cu „Când …” – o situație cu care oricine se identifică, iar cadrul e „răspunsul”.",
-             "Când îți promiți un weekend fără telefon", "Când chiar ai nevoie de o pauză"),
-    "semn": ("„Ăsta e semnul tău să …” sau „Semn că ai nevoie de …”.",
-             "Ăsta e semnul tău să pleci din oraș vineri", "Ăsta e semnul tău să iei o pauză"),
-    "nu_pare": ("Surpriză despre loc: nu pare că e aproape de oraș / nu pare România, dar este. "
-                "Folosește doar ce e adevărat din locație.",
-                "Nu pare, dar e la câțiva km de Iași", "Nu pare, dar e lângă Iași"),
-    "salveaza": ("Îndeamnă la salvare pentru mai târziu, legat de un plan concret.",
-                 "Salvează pentru weekendul vostru de iarnă", "Salvează pentru weekendul următor"),
-    "eticheteaza": ("Îndeamnă la etichetarea unei persoane: „Trimite-i asta cuiva care …” sau „Etichetează …”.",
-                    "Trimite-i asta cuiva care îți datorează o vacanță",
-                    "Trimite-i asta cuiva care are nevoie de o pauză"),
-    "intrebare": ("O întrebare directă, personală, care te face să răspunzi în gând.",
-                  "Când ai dormit ultima oară fără alarmă?", "Când ai stat ultima oară fără telefon?"),
-    "nu_da_scroll": ("„Nu da scroll dacă …” – o condiție cu care omul se identifică.",
-                     "Nu da scroll dacă orașul te-a obosit", "Nu da scroll dacă ai nevoie de liniște"),
-    "asa_arata": ("„Așa arată …” – promite să arate ceva anume (un weekend, o dimineață, o seară).",
-                  "Așa arată un weekend care chiar te odihnește", "Așa arată un weekend liniștit"),
-    "zi_1": ("Format de jurnal: „Ziua 1 la cabană:” sau „Vineri, ora 18:00:” și o acțiune.",
-             "Vineri, 18:00: am lăsat orașul în urmă", "Vineri seara, am lăsat orașul în urmă"),
-    "rating": ("Format de recenzie sinceră: „Rating sincer: …” sau „Am stat 2 nopți aici. Verdictul:”.",
-               "Am stat două nopți aici. Verdictul:", "Weekend aici. Verdictul:"),
+    "distanta": ("Avantajul distanței: o cabană adevărată, foarte aproape de Iași. Cifra e argumentul.",
+                 ("15 minute. Atât e de la Iași la cabană", "A-frame cu șemineu, terasă și priveliște",
+                  "Rezervă-ți weekendul: link în bio")),
+    "obiectie": ("Răstoarnă o scuză obișnuită (n-am timp, n-am concediu, e departe) și arată că plecarea e simplă.",
+                 ("Nu-ți trebuie concediu ca să pleci din oraș", "O cabană cu șemineu, la 15 minute de Iași",
+                  "Alege weekendul și rezervă din bio")),
+    "cuplu": ("Se adresează cuplurilor: timp în doi, seară lângă șemineu.",
+              ("Weekendul în doi nu are nevoie de avion", "Șemineu, terasă și priveliște, lângă Iași",
+               "Alegeți data. Link în bio")),
+    "prieteni": ("Se adresează unui grup de prieteni: seara împreună, grătarul, masa mare.",
+                 ("Șase prieteni, un grătar, un singur weekend", "Două dormitoare, living cu șemineu, terasă",
+                  "Strânge gașca și rezervă din bio")),
+    "familie": ("Se adresează părinților: vacanță simplă, drum scurt, spațiu.",
+                ("Vacanță cu copiii, fără ore întregi de drum", "Grădină, bucătărie și loc pentru 6 persoane",
+                 "Rezervă pentru familia ta: link în bio")),
+    "echipa": ("Se adresează companiilor și echipelor: întâlnire sau teambuilding în afara biroului.",
+               ("Ideile bune nu apar în sala de ședințe", "Living cu șemineu, WiFi și grătar, lângă Iași",
+                "Scrie-ne pentru data echipei tale")),
+    "animal": ("Se adresează celor cu animale de companie: nu trebuie să îl lase acasă.",
+               ("În vacanța asta vine și câinele", "Cabană cu grădină, la 15 minute de Iași",
+                "Rezervă pentru toată familia: link în bio")),
+    "ocazie": ("Leagă cabana de o ocazie de sărbătorit (zi de naștere, aniversare sau ocazia apropiată din calendar).",
+               ("Unele zile merită mai mult decât un restaurant", "O cabană pentru 6, cu șemineu și grătar",
+                "Rezervă ziua ta: link în bio")),
+    "seara": ("Vinde o seară concretă la cabană, pe care omul și-o dorește imediat ce vede imaginea.",
+              ("Serile bune se petrec lângă șemineu", "Living din lemn, grătar și terasă în Bucium",
+               "Rezervă-ți seara: link în bio")),
+    "dimineata": ("Vinde o dimineață concretă la cabană: priveliște, cafea pe terasă.",
+                  ("Cafeaua are alt gust cu priveliște", "Terasă, grădină și două dormitoare, lângă Iași",
+                   "Rezervă-ți dimineața: link în bio")),
 }
 RITMURI = ["constant", "respiratie"]
 TRANZITII = ["fin"]                                  # o singură trecere, lină, peste tot
 
 STILURI_TEXT = {
     # ca textul „clasic” din Instagram/TikTok (exemplul „Cei 7 prieteni cu care ai venit aici”)
-    "clasic_alb": dict(fonturi=["Montserrat[wght].ttf"], greutate=500, marime=50, culoare=(255, 255, 255),
+    "clasic_alb": dict(fonturi=["Montserrat[wght].ttf"], greutate=600, marime=56, culoare=(255, 255, 255),
                        litere="normal", spatiere=0, aliniere="centru", y=0.28, umbra=True),
     # ca exemplul „Teambuilding-ul NU se ține la birou!”
     "bold_galben": dict(fonturi=["Montserrat[wght].ttf"], greutate=800, marime=60, culoare=(255, 199, 44),
@@ -130,9 +136,8 @@ STILURI_TEXT = {
                     litere="mici", spatiere=1, aliniere="centru", y=0.30, umbra=True),
 }
 FORMATE_TEXT = {
-    "o_linie": "un singur text care stă pe ecran tot clipul",
-    "carduri": "o mini-poveste în 3 texte care se schimbă pe parcursul clipului",
-    "pe_cadre": "câte un text scurt pentru fiecare cadru",
+    "carduri": "beneficiu, ofertă concretă, îndemn la rezervare",
+    "doua": "beneficiu, apoi ofertă cu îndemn la rezervare",
 }
 FINALURI = ["card", "ultimul_cadru", "fara"]
 
@@ -140,24 +145,22 @@ PREFERINTE = {   # ponderi (mai mare = mai des)
     "instagram": {
         "ritm": {"constant": 2, "respiratie": 2},
         "tranzitii": {"fin": 1},
-        "text": {"clasic_alb": 4, "bold_galben": 3, "bold_alb": 2, "serif_elegant": 1, "scris_mana": 1, "minimal": 1},
-        "format_text": {"o_linie": 3, "carduri": 3, "pe_cadre": 2},
+        "text": {"clasic_alb": 3, "bold_alb": 3, "serif_elegant": 2, "bold_galben": 0, "scris_mana": 0, "minimal": 0},
+        "format_text": {"carduri": 3, "doua": 1},
+        "final": {"card": 3, "ultimul_cadru": 1, "fara": 0},
     },
 }
 PREFERINTE["tiktok"] = PREFERINTE["instagram"]
 
-# exemple reale de ton, din postările Old Chalet (doar ca model de voce, nu se copiază)
-EXEMPLE_TON = [
-    "Cei 7 prieteni cu care ai venit aici",
-    "Reset la 15 minute de oraș",
-    "Teambuilding-ul NU se ține la birou!",
-    "Între aceiași pereți, vei avea aceleași idei.",
-    "Scoate-ți echipa în natură, la doar 15 minute de Iași",
-    "…și colegii devin o ECHIPĂ",
-    "Rezervă ACUM prima ieșire a anului!",
-]
-CLISEE_INTERZISE = ["oază", "colț de rai", "evadare", "deconectare", "experiență", "te așteaptă", "răsfăț",
-                    "magic", "magie", "perfect", "de neuitat", "refugiu", "paradis", "ascuns", "vibe"]
+CLISEE_INTERZISE = ["oază", "colț de rai", "evadare", "evadează", "deconectare", "deconectează", "experiență", "te așteaptă",
+                    "răsfăț", "magic", "magie", "perfect", "de neuitat", "refugiu", "paradis", "ascuns", "vibe",
+                    "de vis", "relaxare totală"]
+# formule de tip meme sau prea vagi, care nu vând nimic
+TIPARE_BANALE = ["pov:", "tu, cu", "nu da scroll", "semnul", "așa arată", "geniule", "nu pare", "verdictul", "rating",
+                 "dorințe", "liniște mare", "pat mare", "fără grabă", "te-a obosit", "fără alarmă", "nimic de făcut",
+                 "uiți de tot", "departe de oraș", "agitați", "ai nevoie de o pauză", "trimite-i asta", "salvează pentru"]
+INDEMN = r"rezerv|scri|sun[ăa]|link|aleg"            # ultimul text trebuie să ceară o acțiune
+NOTA_MINIMA = 8                                      # sub nota asta, textele se mai scriu o dată
 
 UNGHIURI = [
     "liniște și deconectare de la oraș",
@@ -300,10 +303,11 @@ def cauta_trenduri():
 
 
 def pune_trend(reteta, trenduri):
-    """La jumătate din clipuri, hook-ul folosește un format în trend care nu a mai fost folosit recent."""
+    """Doar dacă "texte_trend" e true în setari.json: uneori primul text folosește un format în trend.
+    Altfel, din trenduri se folosesc numai sunetele recomandate."""
     folosite = {((r.get("instagram") or {}).get("trend") or {}).get("nume") for r in stiluri_recente()}
     libere = [f for f in trenduri.get("formate", []) if f["nume"] not in folosite]
-    if libere and random.random() < 0.5:
+    if p.SETARI.get("texte_trend", False) and libere and random.random() < 0.3:
         reteta["trend"] = random.choice(libere)
         reteta["hook"] = "trend"
     return reteta
@@ -367,7 +371,7 @@ def alege_reteta(platforma, alte_retete=()):
         "ritm": alege(RITMURI, evitate("ritm"), pref["ritm"]),
         "tranzitii": alege(TRANZITII, {istoric[-1].get("tranzitii")} if istoric else set(), pref["tranzitii"]),
         "text": alege(STILURI_TEXT, evitate("text"), pref["text"]),
-        "final": alege(FINALURI, evitate("final")),
+        "final": alege(FINALURI, (), pref["final"]),
     }
 
 
@@ -436,29 +440,68 @@ def teme_recente(n=4):
     return [(r.get("instagram") or {}).get("tema", "") for r in stiluri_recente()[-n:]]
 
 
+def alege_deschiderea(candidati):
+    """Concurs pentru primul cadru, dintre toți candidații. Întoarce indicii celor mai bune 3 cadre, în ordine."""
+    continut = []
+    for i, c in enumerate(candidati, 1):
+        continut.append({"type": "text", "text": f"Cadrul {i} ({'clip video' if c['tip'] == 'video' else 'poză'}):"})
+        continut.append(imagine_b64(c["mic"]))
+    continut.append({"type": "text", "text":
+        "Ești directorul de imagine al unei campanii pentru o cabană A-frame de închiriat. Alege PRIMUL CADRU al reclamei: "
+        "imaginea care oprește degetul pe ecran în prima secundă și te face să vrei să fii acolo.\n"
+        "Criterii, în ordine:\n"
+        "1. Se înțelege instant ce e special: silueta A-frame, priveliște largă, șemineu aprins, lumină caldă seara, apus.\n"
+        "2. Lumină și culori frumoase, imagine clară, compoziție curată, cu un subiect evident.\n"
+        "3. Rămâne loc liber în treimea de sus pentru text.\n"
+        "ELIMINĂ din start: băi, chiuvete, holuri, colțuri goale, paturi nefăcute, cabluri, aparate de aer condiționat "
+        "în prim-plan, detalii banale, imagini întunecate, strâmbe sau mișcate.\n"
+        "Compară cadrele între ele, nu te opri la primul acceptabil.\n"
+        'Răspunde DOAR cu JSON: {"top": [numerele celor mai bune 3 cadre, cel mai bun primul], "motiv": "câteva cuvinte"}'})
+    date = json_din_text(ai(continut))
+    top = []
+    for n in (date.get("top") if isinstance(date, dict) else None) or []:
+        try:
+            n = int(n) - 1
+        except (TypeError, ValueError):
+            continue
+        if 0 <= n < len(candidati) and n not in top:
+            top.append(n)
+    if top:
+        log(f"Primul cadru, ales prin concurs: {candidati[top[0]]['f']['name']} ({scurt(date.get('motiv'), 120)})")
+        return top[:3]
+    log("! Concursul pentru primul cadru nu a mers; îl aleg după scorul vizual.")
+    return sorted(range(len(candidati)), key=lambda i: scor_vizual(candidati[i]["mic"]), reverse=True)[:1]
+
+
 def alege_cadrele_ai(candidati, reteta):
     """AI-ul alege o temă și 5 cadre care se potrivesc între ele (același context).
     Primul e cadrul de deschidere: cel mai frumos din temă. Întoarce (cadre, tema)."""
+    top = alege_deschiderea(candidati)
+    primul = candidati[top[0]]
+    # locurile 2 și 3 se păstrează ca deschidere pentru reels-urile următoare, dacă sunt destule alte cadre
+    pastrate = [candidati[i] for i in top[1:]]
+    if len(candidati) - len(pastrate) >= MAX_CADRE + 2:
+        candidati = [c for c in candidati if not any(c is x for x in pastrate)]
+    nr_primul = next(i for i, c in enumerate(candidati, 1) if c is primul)
     recente = [t for t in teme_recente() if t]
     text = (
         f"Ai {len(candidati)} cadre (poze sau capturi din clipuri video) cu o cabană A-frame de închiriat. "
-        "Faci un Reel scurt din 5 dintre ele.\n"
-        "PASUL 1 – TEMA: alege o temă comună, astfel încât toate cadrele să pară din ACELAȘI context, "
+        f"Faci un Reel scurt din 5 dintre ele. Primul cadru e deja ales: CADRUL {nr_primul}.\n"
+        "PASUL 1 – TEMA: alege o temă comună, pornind de la primul cadru, astfel încât toate cadrele să pară din ACELAȘI context, "
         "ca și cum ar fi fost filmate în aceeași zi. De exemplu: aceeași lumină (toate ziua / toate apus / toate seara), "
         "același anotimp (nu amesteca zăpada cu verdeața), același spațiu sau o plimbare logică prin cabană "
         "(de afară înăuntru). Nu amesteca poze de zi cu poze de noapte, sau iarna cu vara. "
-        f"Acum e {anotimp(acum_ro().date())}: dacă ai cel puțin 4 cadre potrivite cu anotimpul de acum sau neutre "
-        "(interior, șemineu, seară), alege tema dintre ele. Altfel, alege cea mai frumoasă temă disponibilă.\n"
+        "\n"
         "PASUL 2 – CADRELE: alege exact 5 cadre din tema aceea (4 dacă nu găsești 5 potrivite; minimum 3). "
         "Fără cadre aproape identice.\n"
-        "PASUL 3 – DESCHIDEREA: primul cadru e cel care oprește scroll-ul. Alege-l pe cel mai spectaculos din temă "
-        "(lumină frumoasă, cabana întreagă, priveliște largă, șemineul aprins). Nu un detaliu banal sau o poză întunecată.\n"
+        "PASUL 3 – CALITATEA: celelalte cadre trebuie să convingă și ele: camere întregi, lumină bună, lucruri pentru care "
+        "ai plăti (șemineu, terasă, priveliște, grătar, dormitor aranjat). Lasă deoparte cadrele banale.\n"
         "PASUL 4 – ORDINEA: celelalte cadre într-o ordine firească, ca o plimbare sau ca trecerea timpului. "
         "Cadrele curg lin unul în altul, deci pune alăturate cadrele cu lumină și culori apropiate "
         "(nu trece direct de la unul foarte luminos la unul întunecat).\n"
         + (f"Teme folosite recent (alege alta, dacă se poate): {'; '.join(recente)}.\n" if recente else "")
-        + 'Răspunde DOAR cu JSON: {"tema": "tema în câteva cuvinte", "deschidere": numărul cadrului de deschidere, '
-        '"ordine": [numerele cadrelor alese, primul fiind cel de deschidere]}'
+        + 'Răspunde DOAR cu JSON: {"tema": "tema în câteva cuvinte", '
+        f'"ordine": [numerele cadrelor alese, primul fiind {nr_primul}]}}'
     )
     continut = []
     for i, c in enumerate(candidati, 1):
@@ -470,12 +513,7 @@ def alege_cadrele_ai(candidati, reteta):
     date = json_din_text(ai(continut))
     try:
         numere = [int(n) - 1 for n in date["ordine"]]
-        try:
-            deschidere = int(date.get("deschidere")) - 1
-            if 0 <= deschidere < len(candidati):
-                numere = [deschidere] + [n for n in numere if n != deschidere]
-        except (TypeError, ValueError):
-            pass
+        numere = [nr_primul - 1] + [n for n in numere if n != nr_primul - 1]      # primul cadru e garantat
         ordine, vazute = [], set()
         for n in numere:
             if 0 <= n < len(candidati) and n not in vazute:
@@ -487,11 +525,9 @@ def alege_cadrele_ai(candidati, reteta):
             return ordine[:MAX_CADRE], tema
     except (TypeError, ValueError, KeyError):
         pass
-    log("! AI-ul nu a ales cadrele. Pun primul cadrul cu cel mai bun scor vizual, restul la întâmplare.")
-    sortate = sorted(candidati, key=lambda c: scor_vizual(c["mic"]), reverse=True)
-    rest = sortate[1:MAX_CADRE]
-    random.shuffle(rest)
-    return [sortate[0]] + rest, ""
+    log("! AI-ul nu a ales restul cadrelor. Le iau pe cele cu cel mai bun scor vizual.")
+    rest = sorted((c for c in candidati if c is not primul), key=lambda c: scor_vizual(c["mic"]), reverse=True)
+    return [primul] + rest[:MAX_CADRE - 1], ""
 
 
 def texte_recente(n=10):
@@ -500,24 +536,6 @@ def texte_recente(n=10):
         for platforma in ("instagram", "tiktok"):
             texte += (r.get(platforma) or {}).get("texte", [])
     return [t for t in texte if t]
-
-
-def citeste_texte(raspuns, n):
-    """Citește lista de texte din răspunsul AI: întâi ca JSON, apoi tolerant, rând cu rând („1: text”)."""
-    date = json_din_text(raspuns)
-    if isinstance(date, dict) and isinstance(date.get("texte"), list):
-        return [str(t) for t in date["texte"]]
-    if not raspuns:
-        return None
-    import re
-    randuri = {}
-    for linie in raspuns.splitlines():
-        m = re.match(r'\s*(?:cadrul\s*)?(\d+)\s*[:.)\-–]\s*(.*)$', linie, re.I)
-        if m and 1 <= int(m.group(1)) <= n:
-            randuri[int(m.group(1))] = m.group(2)
-    if len(randuri) >= max(2, n - 1):
-        return [randuri.get(i, "") for i in range(1, n + 1)]
-    return None
 
 
 def curata_text(t, maxim_cuvinte):
@@ -532,11 +550,12 @@ def curata_text(t, maxim_cuvinte):
 def cuvinte_interzise():
     """Clișeele, plus facilitățile care nu sunt trecute în setari.json."""
     despre = p.SETARI.get("despre_cabana", "").lower()
-    return [c.lower() for c in CLISEE_INTERZISE] + [f for f in ("saun", "ciubăr", "jacuzzi", "piscin") if f not in despre]
+    return [c.lower() for c in CLISEE_INTERZISE + TIPARE_BANALE] + [f for f in ("saun", "ciubăr", "jacuzzi", "piscin") if f not in despre]
 
 
 def citeste_variante(raspuns, k):
-    """Variantele de text valide: complete, destul de scurte și fără clișee interzise."""
+    """Variantele de text valide: complete, destul de scurte, fără clișee, cu îndemn la rezervare la final."""
+    import re
     date = json_din_text(raspuns)
     bune = []
     for v in (date.get("variante") if isinstance(date, dict) else None) or []:
@@ -545,37 +564,50 @@ def citeste_variante(raspuns, k):
             continue
         texte = [curata_text(t, 12 if j == 0 else 10) for j, t in enumerate(brute)]
         cu_cliseu = any(c in t.lower() for c in cuvinte_interzise() for t in texte)
-        if texte[0] and texte[-1] and sum(bool(t) for t in texte) >= k - 1 and not cu_cliseu:
+        if all(texte) and not cu_cliseu and re.search(INDEMN, texte[-1], re.I):
             bune.append(texte)
     return bune
 
 
 def alege_varianta(variante, hook_cum, tema):
-    """Un „redactor” separat alege varianta care sună cel mai natural. None dacă nu e nicio variantă bună."""
+    """Un „director de creație” separat notează variantele. Întoarce (varianta, nota, observații)."""
     if not variante:
-        return None
-    if len(variante) == 1:
-        return variante[0]
-    lista = "\n".join(f"{i}. " + " / ".join(t or "(fără text)" for t in v) for i, v in enumerate(variante, 1))
+        return None, 0, ""
+    lista = "\n".join(f"{i}. " + " / ".join(v) for i, v in enumerate(variante, 1))
     date = json_din_text(ai([{"type": "text", "text":
-        "Ești un redactor exigent. Alege textul de pe ecran pentru un Reel cu o cabană de închiriat.\n"
-        f"Tema imaginilor: {tema}\nFormatul cerut pentru primul text: {hook_cum}\nVARIANTE:\n{lista}\n"
-        "Criterii, în ordine: română corectă; sună ca un om, nu ca o reclamă sau ca un AI; primul text te face să rămâi; "
-        "e concret; ai trimite clipul unui prieten.\n"
-        'Răspunde DOAR cu JSON: {"alegere": numărul variantei}'}], max_tokens=1500))
+        "Ești director de creație, exigent, la o agenție care face reclame pentru hoteluri boutique. "
+        "Notezi textele de pe ecran pentru un Reel care trebuie să aducă REZERVĂRI la o cabană A-frame de lângă Iași.\n"
+        f"Imaginile: {tema}\nCe trebuie să transmită primul text: {hook_cum}\nVARIANTE (beneficiu / ofertă / îndemn):\n{lista}\n"
+        "Notează de la 1 la 10. Nota 8 sau mai mult înseamnă că ai plăti să fie difuzat. Scade mult pentru: idee banală, "
+        "text care descrie imaginea, glumă forțată, formulare vagă care s-ar potrivi oricărei cabane, limbaj de meme, "
+        "română nefirească sau greșită. Răsplătește: un beneficiu clar din prima citire, detaliu concret, ritm, încredere.\n"
+        'Răspunde DOAR cu JSON: {"alegere": numărul celei mai bune variante, "nota": nota ei, '
+        '"observatii": "ce ar face-o mai bună, o propoziție"}'}], max_tokens=2000))
     try:
         ales = int(date["alegere"]) - 1
         if 0 <= ales < len(variante):
-            return variante[ales]
+            return variante[ales], float(date.get("nota") or 0), scurt(date.get("observatii"), 250)
     except (TypeError, ValueError, KeyError):
         pass
-    return variante[0]
+    return variante[0], 0, ""
+
+
+def scenariu_de_rezerva(hook, k):
+    """Un scenariu scris dinainte, pentru când AI-ul nu dă un text destul de bun. Evită-le pe cele folosite recent."""
+    recente = set(texte_recente())
+    libere = [s for _, s in HOOKURI.values() if s[0] not in recente] or [s for _, s in HOOKURI.values()]
+    potrivit = HOOKURI[hook][1] if hook in HOOKURI else None
+    s = potrivit if potrivit in libere else random.choice(libere)
+    return list(s) if k == 3 else ([s[0], s[2]] if k == 2 else [s[0]])
 
 
 def intervale_text(format_text, n):
     """Pe ce cadre stă fiecare text: listă de (primul_cadru, ultimul_cadru)."""
-    if format_text == "o_linie" or n < 3:
+    if n < 3:
         return [(0, n - 1)]
+    if format_text == "doua":
+        a = (n + 1) // 2
+        return [(0, a - 1), (a, n - 1)]
     if format_text == "carduri":
         a = max(1, n // 3 + (1 if n % 3 == 2 else 0))
         b = max(a + 1, n - max(1, n // 3))
@@ -585,97 +617,76 @@ def intervale_text(format_text, n):
 
 def texte_reel(cadre, note_text, platforma, reteta):
     """Textele de pe ecran. Întoarce o listă de (text, primul_cadru, ultimul_cadru).
-    Primul text e mereu un hook în formatul ales. Texte naturale, diferite de cele folosite recent."""
+    Beneficiu -> ofertă concretă -> îndemn la rezervare, în stil de reclamă profesionistă."""
     n = len(cadre)
     intervale = intervale_text(reteta["format_text"], n)
     k = len(intervale)
-    if reteta.get("trend"):
-        hook_cum, hook_ex = reteta["trend"]["cum"], reteta["trend"]["exemplu"]
-        hook_rezerva = random.choice(list(HOOKURI.values()))[2]
-    else:
-        hook_cum, hook_ex, hook_rezerva = HOOKURI.get(reteta.get("hook"), HOOKURI["pov"])
+    hook = reteta.get("hook")
+    hook_cum = reteta["trend"]["cum"] if reteta.get("trend") else HOOKURI.get(hook, HOOKURI["distanta"])[0]
     tema = reteta.get("tema") or "(nespecificată)"
 
-    if reteta["format_text"] == "o_linie" or k == 1:
-        sarcina = ("Scrie UN SINGUR text, care stă pe ecran tot clipul, peste toate cadrele "
-                   "(cum e „Cei 7 prieteni cu care ai venit aici”). El e hook-ul. Maximum 10 cuvinte.")
-    elif reteta["format_text"] == "carduri":
-        sarcina = ("Scrie 3 texte care spun o mini-poveste și se schimbă pe parcursul clipului: "
-                   f"textul 1 stă pe cadrele {intervale[0][0] + 1}–{intervale[0][1] + 1} și e hook-ul; "
-                   f"textul 2 stă pe cadrele {intervale[1][0] + 1}–{intervale[1][1] + 1} și spune ce primești "
-                   "sau ce se schimbă când ajungi aici; "
-                   f"textul 3 stă pe cadrele {intervale[2][0] + 1}–{intervale[2][1] + 1} și e un îndemn firesc "
-                   "la rezervare. Fiecare maximum 9 cuvinte. Ca model de construcție (NU de conținut): "
-                   "„Teambuilding-ul NU se ține la birou!” → „Între aceiași pereți, vei avea aceleași idei.” → "
-                   "„Rezervă ACUM prima ieșire a anului!”")
+    if k == 3:
+        sarcina = ("Scrie 3 texte care se succed pe ecran:\n"
+                   "  1. BENEFICIUL: de ce ar vrea cineva să fie acolo. 4–8 cuvinte. Oprește scroll-ul.\n"
+                   "  2. OFERTA: 2–3 lucruri concrete pe care le primește, din informațiile adevărate. 4–8 cuvinte.\n"
+                   "  3. ÎNDEMNUL: o singură acțiune clară (rezervă, alege data, scrie-ne), eventual cu „link în bio”. 3–7 cuvinte.")
     else:
-        sarcina = (f"Scrie câte un text pentru fiecare dintre cele {n} cadre, legat de ce se vede în ACEL cadru. "
-                   f"Primul e hook-ul (maximum 9 cuvinte), celelalte 2–6 cuvinte, în vocea: {CONCEPTE[reteta['concept']]} "
-                   "Unul dintre cadrele din mijloc poate rămâne fără text (\"\").")
+        sarcina = ("Scrie 2 texte care se succed pe ecran:\n"
+                   "  1. BENEFICIUL: de ce ar vrea cineva să fie acolo. 4–8 cuvinte. Oprește scroll-ul.\n"
+                   "  2. OFERTA CU ÎNDEMN: un lucru concret plus o acțiune clară (rezervă, alege data, link în bio). 5–9 cuvinte.")
 
+    modele = [" / ".join(s) for _, s in random.sample(list(HOOKURI.values()), 5)]
     recente = texte_recente()
     reguli = [
-        f"HOOK-UL (primul text) are formatul: {hook_cum} Exemplu de format (NU îl copia): „{hook_ex}”. "
-        "Trebuie să trezească o emoție sau curiozitate și să se potrivească cu tema și cu cadrele. "
-        "Nu descrie poza („Bucătărie cu cărămidă” e GREȘIT).",
-        "Scrie ca proprietarul cabanei care postează de pe telefon, nu ca o agenție de turism și nu ca un robot. "
-        "Propoziții simple, cum vorbește lumea. Poți scrie fără majusculă la început sau poți scoate în evidență "
-        "un singur cuvânt cu MAJUSCULE, ca în exemple. Ton cald, direct, puțin jucăuș.",
-        "Exemple reale din postările cabanei, doar ca model de voce (NU le copia): "
-        + " | ".join(EXEMPLE_TON) + ".",
-        "Cuvinte interzise (sună a reclamă generată): " + ", ".join(CLISEE_INTERZISE) + ".",
-        "Fără emoji, fără hashtag-uri, fără numele cabanei în hook. Nu folosi ghilimele drepte (\").",
-        f"Tema cadrelor alese: {tema}. Textele trebuie să se potrivească temei "
-        "(nu vorbi de zăpadă pe poze de vară, de seară pe poze de zi).",
+        f"UNGHIUL acestui clip: {hook_cum} Dacă imaginile nu se potrivesc deloc cu el, alege publicul care se potrivește.",
+        "VOCEA: brand de cazare boutique. Propoziții scurte, sigure pe ele, elegante și calde. Verbe, cifre și lucruri "
+        "concrete în loc de adjective. Fără glume, fără limbaj de meme, fără copilăreli, fără semne de exclamare.",
+        "Testul de calitate: dacă textul s-ar potrivi oricărei alte cabane sau doar descrie ce se vede, e prea slab. "
+        "Omul trebuie să înțeleagă din prima citire ce câștigă dacă rezervă.",
+        "NIVELUL cerut (modele de calitate, NU le copia și nu le reformula): " + " | ".join(modele) + ".",
+        "PREA SLAB, așa NU: „Pat mare, liniște mare” | „Lemn afară, răcoare înăuntru” | „tu, cu cana în mână, pe scară” | "
+        "„Geniule, îmi dai 4 dorințe?” | „POV: dormi până se face ziuă”.",
+        "Cuvinte și formule interzise: " + ", ".join(CLISEE_INTERZISE + TIPARE_BANALE) + ".",
+        "Fără emoji, hashtag-uri sau ghilimele drepte (\"). Majusculă la început de propoziție. Fără punct la final.",
+        f"Tema imaginilor: {tema}. Primul text stă pe primul cadru, cel mai spectaculos, și trebuie să se lege de el. "
+        "Nu vorbi de zăpadă pe imagini de vară sau de seară pe imagini de zi.",
         "Folosește doar informații adevărate: " + p.SETARI.get("despre_cabana", "")
-        + ". Locație: " + p.SETARI.get("locatie", "") + ".",
-        "Nu pomeni facilități care nu apar în informațiile de mai sus, chiar dacă par să se vadă în imagini "
-        "(de exemplu saună sau ciubăr). Exemplul de format e doar un model: nu prelua din el munte, zăpadă sau altceva neadevărat.",
-        "Fii concret: un moment pe care omul și-l poate imagina bate orice adjectiv. Română corectă, cu diacritice.",
+        + ". Locație: " + p.SETARI.get("locatie", "") + ", la 15 minute de oraș.",
+        "Nu pomeni facilități care nu apar mai sus, chiar dacă par să se vadă în imagini (de exemplu saună sau ciubăr). "
+        "Nu inventa prețuri, reduceri, recenzii sau locuri rămase.",
+        "Română impecabilă, firească, cu diacritice. Citește textul cu voce tare înainte să răspunzi.",
         context_data(),
     ]
     if recente:
-        reguli.append("TEXTE FOLOSITE ÎN CLIPURILE RECENTE – nu le repeta, nu le reformula și nu începe "
-                      "cu aceleași 2 cuvinte ca vreunul dintre ele: " + " | ".join(recente[:30]))
-    if reteta["final"] == "ultimul_cadru" and reteta["format_text"] == "pe_cadre":
-        reguli.append(f"Textul de pe cadrul {n} e o invitație scurtă și firească la rezervare.")
+        reguli.append("TEXTE FOLOSITE RECENT – nu le repeta, nu le reformula și nu începe la fel: " + " | ".join(recente[-24:]))
 
     imagini = []
     for i, c in enumerate(cadre, 1):
         imagini.append({"type": "text", "text": f"Cadrul {i}:"})
         imagini.append(imagine_b64(c["mic"]))
-    baza = ("Scrii textul de pe ecran pentru un Reel cu o cabană A-frame de închiriat.\n"
-            f"SARCINA: {sarcina}\nREGULI:\n" + "\n".join("- " + r_ for r_ in reguli)
+    baza = ("Ești copywriter senior. Scrii textul de pe ecran pentru un Reel care trebuie să convingă oamenii să "
+            f"închirieze o cabană A-frame.\nSARCINA: {sarcina}\nREGULI:\n" + "\n".join("- " + r_ for r_ in reguli)
             + "\nNote de la proprietar: " + (note_text or "(niciuna)"))
+    forma = (f'\nRăspunde DOAR cu JSON: {{"variante": [{{"texte": [{k} texte]}}, ... 5 variante]}}')
 
-    # întâi 3 variante diferite, din care o a doua întrebare o alege pe cea mai bună
-    lista = alege_varianta(citeste_variante(ai(imagini + [{"type": "text", "text": baza +
-        "\nScrie 3 VARIANTE cu idei cu adevărat diferite, nu aceeași idee reformulată."
-        f'\nRăspunde DOAR cu JSON: {{"variante": [{{"texte": [{k} text{"e" if k > 1 else ""}]}}, '
-        f'{{"texte": [...]}}, {{"texte": [...]}}]}}'}]), k), hook_cum, tema)
-    if lista is None:
-        lista = citeste_texte(ai(imagini + [{"type": "text", "text": baza +
-            f'\nRăspunde DOAR cu JSON: {{"texte": [{k} text{"e" if k > 1 else ""}]}}'}]), k)
-    if lista is None:
-        log("! Textele nu au venit în format JSON. Le cer încă o dată, rând cu rând.")
-        lista = citeste_texte(ai(imagini + [{"type": "text", "text": baza +
-            f"\nRăspunde cu exact {k} rânduri, fără alt text, în forma:\n1: text\n"
-            + ("2: text\n…\n" if k > 1 else "")}]), k)
-    if lista is None:
-        log("! AI-ul nu a dat textele. Pun un hook de rezervă.")
-        lista = [""] * k
-
-    lista = (lista + [""] * k)[:k]
-    texte = [curata_text(t, 12 if j == 0 else 10) for j, t in enumerate(lista)]
-    jos = cuvinte_interzise()
-    for j, t in enumerate(texte):
-        if any(c in t.lower() for c in jos):
-            log(f"! Textul „{t}” conține un clișeu interzis; îl scot.")
-            texte[j] = ""
-    if not texte[0]:
-        texte[0] = hook_rezerva
-        log(f"! Hook-ul lipsea; folosesc hook-ul de rezervă: {hook_rezerva}")
-    return [(t, a, b) for t, (a, b) in zip(texte, intervale) if t]
+    ales, nota, observatii = None, -1, ""
+    for runda in (1, 2):
+        cerere = baza + "\nScrie 5 VARIANTE cu idei cu adevărat diferite, nu aceeași idee reformulată."
+        if runda == 2:
+            cerere += ("\nPrima încercare nu a fost destul de bună"
+                       + (f" (nota {nota:g} din 10: „{' / '.join(ales)}”; observații: {observatii})" if ales else "")
+                       + ". Scrie altele, vizibil mai puternice.")
+        v, n_, o = alege_varianta(citeste_variante(ai(imagini + [{"type": "text", "text": cerere + forma}]), k), hook_cum, tema)
+        if v and n_ > nota:
+            ales, nota, observatii = v, n_, o
+        if ales and nota >= NOTA_MINIMA:
+            break
+    if ales and nota >= NOTA_MINIMA - 1:
+        log(f"Texte alese (nota {nota:g}/10).")
+    else:
+        log(f"! Textele nu au ajuns la nivelul cerut (nota {max(nota, 0):g}/10). Folosesc un scenariu scris dinainte.")
+        ales = scenariu_de_rezerva(hook, k)
+    return [(text, a, b) for text, (a, b) in zip(ales, intervale)]
 
 
 def descrieri_anterioare(n=5):
@@ -1122,7 +1133,9 @@ def card_final(nume_stil, dest: Path) -> Path:
     st_nume = nume_stil if nume_stil in STILURI_TEXT else "clasic_alb"
     t1, x1, y1 = deseneaza_text(nume, st_nume, int(STILURI_TEXT[st_nume]["marime"] * 1.25))
     img.paste(t1, (x1, int(H * 0.46 - t1.height / 2)), t1)
-    t2, x2, _ = deseneaza_text("rezervări · link în bio", "minimal", 44)
+    import re
+    telefon = re.search(r"\+?\d[\d ]{7,}\d", p.SETARI.get("contact", ""))
+    t2, x2, _ = deseneaza_text(f"rezervări: {telefon.group()}" if telefon else "rezervări: link în bio", "minimal", 48)
     img.paste(t2, ((W - t2.width) // 2, int(H * 0.46 + t1.height / 2 + 10)), t2)
     img.save(dest, "JPEG", quality=94)
     return dest
@@ -1190,8 +1203,8 @@ def monteaza(cadre, carduri, reteta, platforma, iesire: Path, prefix: str):
     stil = reteta["text"]
     texte = [t_ for t_, _, _ in carduri]
     marime = marime_comuna(texte, stil) if texte else 60
-    if reteta["format_text"] != "o_linie" and texte:
-        marime_hook = marime_comuna([texte[0]], stil, start=int(STILURI_TEXT[stil]["marime"] * 1.1))
+    if texte:
+        marime_hook = marime_comuna([texte[0]], stil, start=int(STILURI_TEXT[stil]["marime"] * 1.25))
     else:
         marime_hook = marime
     unghi = round(random.uniform(-3, 2), 1) if STILURI_TEXT[stil].get("rotire") else 0
