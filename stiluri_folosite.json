@@ -1,27 +1,5 @@
 [
  {
-  "data": "2026-12-19T17:01",
-  "instagram": {
-   "concept": "pov",
-   "hook": "semn",
-   "ritm": "constant",
-   "tranzitii": "mix_uman",
-   "miscare": "panoramic",
-   "culoare": "film_moale",
-   "text": "minimal",
-   "animatie": "alunecare",
-   "ordine": "interior_intai",
-   "final": "fara",
-   "texte": [
-    "Ăsta e semnul tău să dispari un weekend pe deal",
-    "POV: ai uitat ce zi e azi",
-    "tu, cu priveliștea asta în fiecare dimineață",
-    "POV: cafeaua se răcește, tu nu te grăbești",
-    "Cabana A-frame din Bucium, pentru 6 persoane"
-   ]
-  }
- },
- {
   "data": "2026-12-19T17:25",
   "instagram": {
    "concept": "poetic",
@@ -242,6 +220,26 @@
    "texte": [
     "Închizi laptopul și apusul e la 15 minute",
     "WiFi gratuit, terasă, șemineu. Alege data: link în bio"
+   ]
+  }
+ },
+ {
+  "data": "2026-12-25T15:52",
+  "programat": true,
+  "instagram": {
+   "concept": "pov",
+   "hook": "seara",
+   "format_text": "carduri",
+   "ritm": "constant",
+   "tranzitii": "fin",
+   "text": "bold_alb",
+   "final": "ultimul_cadru",
+   "format": "3:4",
+   "tema": "Zi senină: priveliștea panoramică de pe terasă până în dormitorul din mansardă",
+   "texte": [
+    "Prima cafea a zilei, deasupra Iașului",
+    "Terasă, grădină și două dormitoare",
+    "Rezervă dimineața ta: link în bio"
    ]
   }
  }
