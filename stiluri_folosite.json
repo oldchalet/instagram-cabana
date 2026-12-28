@@ -1,23 +1,5 @@
 [
  {
-  "data": "2026-12-19T17:25",
-  "instagram": {
-   "concept": "poetic",
-   "hook": "zi_1",
-   "format_text": "o_linie",
-   "ritm": "respiratie",
-   "tranzitii": "taieturi",
-   "culoare": "original",
-   "text": "clasic_alb",
-   "final": "ultimul_cadru",
-   "colaj": false,
-   "tema": "O zi de vară însorită, cu verdeață: de la cabana văzută de sus, înăuntru, până la priveliștea din dormitor",
-   "texte": [
-    "Sâmbătă, 11:00: am ajuns și deja nu mai vrem acasă"
-   ]
-  }
- },
- {
   "data": "2026-12-19T17:28",
   "instagram": {
    "concept": "intrebare",
@@ -240,6 +222,25 @@
     "Prima cafea a zilei, deasupra Iașului",
     "Terasă, grădină și două dormitoare",
     "Rezervă dimineața ta: link în bio"
+   ]
+  }
+ },
+ {
+  "data": "2026-12-28T19:16",
+  "programat": true,
+  "instagram": {
+   "concept": "intrebare",
+   "hook": "dimineata",
+   "format_text": "doua",
+   "ritm": "respiratie",
+   "tranzitii": "fin",
+   "text": "serif_elegant",
+   "final": "ultimul_cadru",
+   "format": "9:16",
+   "tema": "Din amurg în căldura lemnului: de la fațada luminată la interiorul cald cu priveliște",
+   "texte": [
+    "Seara intri în lumină. Dimineața, în priveliște",
+    "Cafea pe terasă, în Bucium. Rezervă din bio"
    ]
   }
  }
