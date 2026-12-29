@@ -1,34 +1,34 @@
 {
  "formate": [
   {
-   "nume": "A girl's version of GTA 6 (text fix pe clipuri rapide)",
-   "cum": "Scrii pe primul cadru o variantă a titlului „GTA 6” adaptată la ce îi entuziasmează pe oameni, apoi pui peste text clipuri scurte și rapide cu cabana.",
-   "exemplu": "GTA 6 pentru cei care iubesc iarna la munte"
-  },
-  {
-   "nume": "What do you want for Christmas? Me:",
-   "cum": "Pe prima imagine scrii întrebarea, dedesubt „Eu:”, apoi arăți pe ritmul sunetului câte un lucru din cabană la fiecare cadru.",
-   "exemplu": "Ce vrei de Crăciun? Eu: o cabană cu șemineu."
-  },
-  {
-   "nume": "I feel like I haven't done much this year",
-   "cum": "Scrii fraza pe primul cadru, apoi arăți câte un clip din cabană pentru fiecare lună sau anotimp, cu etichete de tipul „o zi la cabană în ianuarie”.",
-   "exemplu": "Simt că n-am făcut nimic anul ăsta"
-  },
-  {
-   "nume": "This is your sign (nudge de rezervare)",
-   "cum": "Pe un singur clip cu cabana pui un text scurt care îi îndeamnă pe oameni să rezerve un weekend.",
-   "exemplu": "Ăsta e semnul să-ți rezervi weekendul la cabană."
-  },
-  {
-   "nume": "December really said…",
-   "cum": "Începi cu „Decembrie a zis…” pe primul cadru, apoi arăți clipuri cu zăpadă, foc în șemineu și liniște la cabană.",
-   "exemplu": "Decembrie a zis: hai la zăpadă, șemineu și liniște."
+   "nume": "I feel like I haven't done much this year (recapul anului)",
+   "cum": "Pui pe primul cadru textul „Simt că n-am făcut mare lucru anul ăsta”, apoi câte un clip pentru fiecare lună, cu eticheta „o zi oarecare din ianuarie” și tot așa.",
+   "exemplu": "O zi oarecare în ianuarie: zăpadă și foc în șemineu"
   },
   {
    "nume": "Genie, you have 4 wishes",
-   "cum": "Primul cadru spune că geniul îți îndeplinește patru dorințe, apoi urmează patru clipuri marcate „Dorința 1” până la „Dorința 4”, câte unul pe beat.",
-   "exemplu": "Geniule, am 4 dorințe: zăpadă, șemineu, liniște, vedere la munte."
+   "cum": "Primul cadru spune „Ai 4 dorințe”, apoi urmează patru poze sau clipuri, numerotate Dorința 1–4 pe ritmul muzicii.",
+   "exemplu": "Ai 4 dorințe. Dorința 1: jacuzzi sub stele"
+  },
+  {
+   "nume": "Girls' GTA 6 (parcurs POV ca nivel de joc)",
+   "cum": "Pui titlul „GTA 6” pe tot clipul, filmezi un parcurs POV rapid prin cabană ca un nivel de joc și închei cu „misiune îndeplinită”.",
+   "exemplu": "GTA 6 dar e weekendul la cabană"
+  },
+  {
+   "nume": "2026 Travel Wrapped",
+   "cum": "Primul cadru anunță „Wrapped 2026”, urmat de un colaj de poze cu cele mai frumoase momente de peste an.",
+   "exemplu": "Cabana Wrapped 2026: cele mai frumoase răsărituri"
+  },
+  {
+   "nume": "This is your sign to... (hook de TikTok)",
+   "cum": "Primul cadru începe cu „Ăsta e semnul tău să...” și continuă cu ce să facă privitorul, peste poze sau clipuri cu cabana.",
+   "exemplu": "Semn să-ți rezervi un weekend la munte"
+  },
+  {
+   "nume": "Wait for it... (hook de text pe primul cadru)",
+   "cum": "Scrii pe primul cadru „Așteaptă să vezi...” și ții cel mai spectaculos cadru, de exemplu priveliștea, pentru final.",
+   "exemplu": "Așteaptă să vezi priveliștea de pe terasă..."
   }
  ],
  "sunete": [
@@ -37,17 +37,17 @@
    "sursa": "https://www.socialpilot.co/blog/instagram-reels-trends"
   },
   {
-   "titlu": "My Moon My Man – Finneas",
-   "sursa": "https://newengen.com/insights/tiktok-trends/"
+   "titlu": "Snowman (Slowed Down) – Sia",
+   "sursa": "https://tengi.app/resources/trending-instagram-audio"
   },
   {
-   "titlu": "Rockin' Around The Christmas Tree – Brenda Lee",
-   "sursa": "https://www.revid.ai/viral-tiktok-songs"
+   "titlu": "Snow Notes – Old Cosmic Traveler",
+   "sursa": "https://angles.video/tiktok-trends-this-week"
   },
   {
-   "titlu": "My Starlight Angel – Martina Beckley",
-   "sursa": "https://buffer.com/resources/trending-songs-tiktok/"
+   "titlu": "December Lights – Peaceful Reveries",
+   "sursa": "https://virlo.ai/data/trending-songs-on-instagram"
   }
  ],
- "data": "2026-12-22"
+ "data": "2026-12-29"
 }

@@ -1,25 +1,5 @@
 [
  {
-  "data": "2026-12-19T17:28",
-  "instagram": {
-   "concept": "intrebare",
-   "hook": "cand",
-   "format_text": "carduri",
-   "ritm": "constant",
-   "tranzitii": "mix",
-   "culoare": "viu_usor",
-   "text": "bold_galben",
-   "final": "card",
-   "colaj": false,
-   "tema": "Interior din lemn, plin de lumină, de la living la dormitorul cu priveliște",
-   "texte": [
-    "Când ți-e dor de o duminică fără program",
-    "Gătești, râzi la masă și dormi pe săturate",
-    "Scrie-ne acum, să-ți păstrăm weekendul la Bucium"
-   ]
-  }
- },
- {
   "data": "2026-12-21T17:12",
   "instagram": {
    "concept": "minimal",
@@ -241,6 +221,26 @@
    "texte": [
     "Seara intri în lumină. Dimineața, în priveliște",
     "Cafea pe terasă, în Bucium. Rezervă din bio"
+   ]
+  }
+ },
+ {
+  "data": "2026-12-29T13:38",
+  "programat": false,
+  "instagram": {
+   "concept": "minimal",
+   "hook": "cuplu",
+   "format_text": "carduri",
+   "ritm": "constant",
+   "tranzitii": "fin",
+   "text": "clasic_alb",
+   "final": "card",
+   "format": "3:4",
+   "tema": "Cărămidă și lemn rustic într-o zi senină: de la terasă și grătarul de afară la barul din cărămidă și living, până la dormitorul cu priveliște",
+   "texte": [
+    "Două scaune pe terasă, un deal în față",
+    "Zonă de grătar, bucătărie, șemineu în living",
+    "Alegeți data: link în bio"
    ]
   }
  }
