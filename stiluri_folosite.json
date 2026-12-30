@@ -1,25 +1,5 @@
 [
  {
-  "data": "2026-12-21T17:15",
-  "instagram": {
-   "concept": "motive",
-   "hook": "salveaza",
-   "format_text": "carduri",
-   "ritm": "respiratie",
-   "tranzitii": "mix",
-   "culoare": "original",
-   "text": "serif_elegant",
-   "final": "ultimul_cadru",
-   "colaj": false,
-   "tema": "Lemn și cărămidă la cabană: de la exterior și grătarul în aer liber, înăuntru la șemineu, până la dormitorul cu priveliște",
-   "texte": [
-    "Dă save pentru sâmbăta cu grătar și prieteni",
-    "Afară grătarul, înăuntru șemineul și masa mare",
-    "Dormitorul cu priveliște e gata. Scrie-ne ACUM!"
-   ]
-  }
- },
- {
   "data": "2026-12-21T21:57",
   "instagram": {
    "concept": "intrebare",
@@ -242,6 +222,26 @@
    "texte": [
     "Tortul se taie în fața dealurilor",
     "Două dormitoare pentru invitați. Rezervă data: link în bio"
+   ]
+  }
+ },
+ {
+  "data": "2026-12-30T17:14",
+  "programat": false,
+  "instagram": {
+   "concept": "pov",
+   "hook": "echipa",
+   "format_text": "carduri",
+   "ritm": "respiratie",
+   "tranzitii": "fin",
+   "text": "serif_elegant",
+   "final": "card",
+   "format": "3:4",
+   "tema": "Tur de afară înăuntru: terasa și fațada A-frame, livingul cu bar din cărămidă, apoi dormitorul din mansardă cu geamuri panoramice",
+   "texte": [
+    "Discutați strategia în fața dealurilor Buciumului",
+    "Șemineu în living, WiFi gratuit, loc pentru 6",
+    "Scrieți-ne data întâlnirii voastre"
    ]
   }
  }
