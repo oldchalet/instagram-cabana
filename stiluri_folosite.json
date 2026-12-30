@@ -1,23 +1,5 @@
 [
  {
-  "data": "2026-12-21T17:12",
-  "instagram": {
-   "concept": "minimal",
-   "hook": "nu_da_scroll",
-   "format_text": "o_linie",
-   "ritm": "respiratie",
-   "tranzitii": "swipe",
-   "culoare": "cald_usor",
-   "text": "bold_alb",
-   "final": "fara",
-   "colaj": false,
-   "tema": "Apus de soare auriu la cabană, cu priveliște și leagăn",
-   "texte": [
-    "Nu da scroll dacă ți-e dor de un apus fără grabă"
-   ]
-  }
- },
- {
   "data": "2026-12-21T17:15",
   "instagram": {
    "concept": "motive",
@@ -241,6 +223,25 @@
     "Două scaune pe terasă, un deal în față",
     "Zonă de grătar, bucătărie, șemineu în living",
     "Alegeți data: link în bio"
+   ]
+  }
+ },
+ {
+  "data": "2026-12-30T16:56",
+  "programat": true,
+  "instagram": {
+   "concept": "poveste",
+   "hook": "ocazie",
+   "format_text": "doua",
+   "ritm": "constant",
+   "tranzitii": "fin",
+   "text": "bold_alb",
+   "final": "card",
+   "format": "9:16",
+   "tema": "După-amiază însorită: de la masa cu priveliște la barul din cărămidă și curtea cabanei",
+   "texte": [
+    "Tortul se taie în fața dealurilor",
+    "Două dormitoare pentru invitați. Rezervă data: link în bio"
    ]
   }
  }
