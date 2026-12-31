@@ -1,23 +1,5 @@
 [
  {
-  "data": "2026-12-21T21:57",
-  "instagram": {
-   "concept": "intrebare",
-   "hook": "asa_arata",
-   "format_text": "o_linie",
-   "ritm": "constant",
-   "tranzitii": "swipe",
-   "culoare": "viu_usor",
-   "text": "clasic_alb",
-   "final": "card",
-   "colaj": false,
-   "tema": "Cer senin și priveliști largi de pe terasele cabanei, o plimbare prin exterior într-o zi însorită",
-   "texte": [
-    "Așa arată o după-amiază în care nu ai nimic de făcut"
-   ]
-  }
- },
- {
   "data": "2026-12-22T12:23",
   "instagram": {
    "concept": "poetic",
@@ -242,6 +224,25 @@
     "Discutați strategia în fața dealurilor Buciumului",
     "Șemineu în living, WiFi gratuit, loc pentru 6",
     "Scrieți-ne data întâlnirii voastre"
+   ]
+  }
+ },
+ {
+  "data": "2026-12-31T14:51",
+  "programat": false,
+  "instagram": {
+   "concept": "motive",
+   "hook": "animal",
+   "format_text": "doua",
+   "ritm": "respiratie",
+   "tranzitii": "fin",
+   "text": "clasic_alb",
+   "final": "card",
+   "format": "3:4",
+   "tema": "Zi senină de vară: priveliște prin geamurile panoramice, șemineu și bar din cărămidă, apoi dormitorul din lemn",
+   "texte": [
+    "Pleacă toată familia, și cea cu blană",
+    "Două dormitoare, șase locuri, animale primite. Alege data"
    ]
   }
  }
