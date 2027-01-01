@@ -1,26 +1,5 @@
 [
  {
-  "data": "2026-12-22T12:23",
-  "instagram": {
-   "concept": "poetic",
-   "hook": "intrebare",
-   "format_text": "pe_cadre",
-   "ritm": "respiratie",
-   "tranzitii": "mix",
-   "culoare": "cald_usor",
-   "text": "minimal",
-   "final": "fara",
-   "colaj": false,
-   "tema": "Sosire la cabana A-frame într-o zi senină: din dronă, înăuntru, până la dormitorul de sub acoperiș",
-   "texte": [
-    "Ai vrea să ajungi aici vineri după muncă?",
-    "Lemn afară, răcoare înăuntru",
-    "Masa stă față în față cu dealul",
-    "Pat mare, liniște mare"
-   ]
-  }
- },
- {
   "data": "2026-12-22T14:06",
   "programat": false,
   "instagram": {
@@ -243,6 +222,26 @@
    "texte": [
     "Pleacă toată familia, și cea cu blană",
     "Două dormitoare, șase locuri, animale primite. Alege data"
+   ]
+  }
+ },
+ {
+  "data": "2027-01-01T16:50",
+  "programat": true,
+  "instagram": {
+   "concept": "intrebare",
+   "hook": "prieteni",
+   "format_text": "carduri",
+   "ritm": "constant",
+   "tranzitii": "fin",
+   "text": "bold_alb",
+   "final": "card",
+   "format": "3:4",
+   "tema": "Zi senină de vară, plimbare de la fațada A-frame la living, baie și dormitorul cu priveliște",
+   "texte": [
+    "Șase prieteni, un A-frame, un weekend",
+    "Masă lungă, șemineu, zonă de grătar",
+    "Chemați gașca: link în bio"
    ]
   }
  }
